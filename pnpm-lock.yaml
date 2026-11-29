@@ -298,8 +298,8 @@ importers:
         specifier: ^0.187.0
         version: 0.187.0
       agnix:
-        specifier: ^0.61.0
-        version: 0.61.0
+        specifier: ^0.62.0
+        version: 0.62.0
       drizzle-kit:
         specifier: ^0.31.0
         version: 0.31.11
@@ -3265,8 +3265,8 @@ packages:
     resolution: {integrity: sha512-kja8j7PjmncONqaTsB8fQ+wE2mSU2DJ9D4XKoJ5PFWIdRMa6SLSN1ff4mOr4jCbfRSsxR4keIiySJU0N9T5hIQ==}
     engines: {node: '>= 8.0.0'}
 
-  agnix@0.61.0:
-    resolution: {integrity: sha512-G6JRMmpscfuSOxdX92ThnzHRwmxVXoWriF+sTBY3+5599epo+T/OYBvpQFtkx8tYy7Or5pEN5muUdNfSxuNQrQ==}
+  agnix@0.62.0:
+    resolution: {integrity: sha512-t74TBbeNtzO2YQjmmonJZOoSVf1kzhlET1vy/y70W0Ea39fb+leuKwqXn3hecwNiH4+ThYw6HrBXrMLbYxBRJQ==}
     engines: {node: '>=16.0.0'}
     cpu: [x64, arm64]
     os: [darwin, linux, win32]
@@ -8275,7 +8275,7 @@ snapshots:
     dependencies:
       humanize-ms: 1.2.1
 
-  agnix@0.61.0: {}
+  agnix@0.62.0: {}
 
   ajv-draft-04@1.0.0(ajv@8.20.0):
     optionalDependencies:

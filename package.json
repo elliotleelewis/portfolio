@@ -30,7 +30,7 @@
     "astro-robots-txt": "^1.0.0",
     "culori": "^4.0.0",
     "drizzle-orm": "^0.45.0",
-    "hono": "^4.0.0",
+    "hono": "^5.0.0",
     "jotai": "^3.0.0",
     "obscenity": "^0.4.0",
     "react": "^19.0.0",

@@ -11,6 +11,8 @@ on:
 
 jobs:
   renovate:
+    # A PR edit matters only where Renovate wrote the PR: ticking its rebase checkbox.
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'renovate/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1

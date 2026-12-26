@@ -7,7 +7,7 @@
     "prepare": "husky && paraglide-js compile --strategy baseLocale",
     "astro": "astro",
     "start": "astro dev --host",
-    "build": "astro check && astro build",
+    "build": "pnpm run typecheck && astro build",
     "preview": "astro preview",
     "lint": "pnpm run lint:code && pnpm run lint:agents",
     "lint:code": "eslint --max-warnings 0 \"**/*.{ts,tsx,astro}\"",
@@ -16,6 +16,7 @@
     "format": "oxfmt --check",
     "format:fix": "oxfmt",
     "knip": "knip",
+    "typecheck": "astro sync && tsc --noEmit --runExternalCode",
     "test": "vitest run src functions",
     "e2e": "playwright test",
     "shots": "playwright test --config playwright.shots.config.ts",
@@ -41,8 +42,8 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.0",
     "@astrojs/compiler-rs": "^0.6.0",
+    "@astrojs/ts-content-mapper": "^0.2.0",
     "@axe-core/playwright": "^4.0.0",
     "@cloudflare/workers-types": "^5.0.0",
     "@commitlint/cli": "^21.0.0",
@@ -61,6 +62,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.188.0",
+    "@typescript/native": "npm:typescript@~7.1.0",
     "agnix": "^0.62.0",
     "drizzle-kit": "^0.31.0",
     "eslint": "^10.0.0",
@@ -79,7 +81,7 @@
     "oxc-transform-react": "^0.164.0",
     "oxfmt": "^0.84.0",
     "rollup-plugin-license": "^3.0.0",
-    "typescript": "~6.0.0",
+    "typescript": "npm:@typescript/typescript6@~6.0.0",
     "typescript-eslint": "^8.0.0",
     "vitest": "^5.0.0",
     "wrangler": "^4.0.0"

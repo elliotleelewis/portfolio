@@ -4,6 +4,13 @@
     "jsx": "react-jsx",
     "jsxImportSource": "react"
   },
+  // Lets `tsc` type-check .astro files.
+  "contentMappers": [
+    {
+      "package": "@astrojs/ts-content-mapper",
+      "extensions": [".astro"]
+    }
+  ],
   // TypeScript skips folders whose names start with a dot.
   "include": [".astro/types.d.ts", "**/*", "src/pages/.well-known/**/*"]
 }

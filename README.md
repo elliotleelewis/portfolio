@@ -32,7 +32,7 @@ pnpm start
 | Script         | What it does                                                                       |
 | -------------- | ---------------------------------------------------------------------------------- |
 | `pnpm start`   | Runs the dev server.                                                               |
-| `pnpm build`   | Type-checks with `astro check`, then builds the site into `dist/`.                 |
+| `pnpm build`   | Type-checks with TypeScript 7, then builds the site into `dist/`.                  |
 | `pnpm preview` | Serves the built site.                                                             |
 | `pnpm lint`    | Lints everything with ESLint. `pnpm lint:fix` fixes what it can.                   |
 | `pnpm format`  | Checks formatting with oxfmt. `pnpm format:fix` fixes it.                          |

@@ -14,6 +14,7 @@ export type DrawBudget =
 	| 'ground'
 	| 'contact shadows'
 	| 'horizon'
+	| 'light shafts'
 	| 'effects'
 	| 'gallery scenery';
 

@@ -3,6 +3,8 @@ import {
 	BufferGeometry,
 	Color,
 	MeshLambertMaterial,
+	type MeshLambertMaterialParameters,
+	ShaderChunk,
 	Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -218,20 +220,54 @@ export interface Pines {
 	materials: MeshLambertMaterial[];
 }
 
+// three.js's light on a matte surface, and the same with some of what falls
+// on the far side of a branch coming through it: yellower than what bounces
+// off, as it is through a leaf. Only what's green lets any through, not bark.
+const bounced =
+	'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
+const through = `${bounced}
+	float leaf = smoothstep( 0.0, 0.03, material.diffuseColor.g - material.diffuseColor.r );
+	float behind = saturate( - dot( geometryNormal, directLight.direction ) );
+	reflectedLight.directDiffuse += leaf * behind * directLight.color * vec3( 0.55, 0.5, 0.12 ) * BRDF_Lambert( material.diffuseColor );`;
+
+/**
+ * What pines are made of: matte paper, thin enough that the sun (or my
+ * lantern) behind a branch glows through it.
+ * @param parameters - Anything of its own, like its tint.
+ * @returns The material.
+ */
+export const createPineMaterial = (
+	parameters: MeshLambertMaterialParameters,
+): MeshLambertMaterial => {
+	const material = new MeshLambertMaterial({
+		vertexColors: true,
+		flatShading: true,
+		...parameters,
+	});
+	const chunk = ShaderChunk.lights_lambert_pars_fragment;
+	if (!chunk.includes(bounced)) {
+		throw new Error(
+			"three.js's lights_lambert_pars_fragment shader has changed: update pines.ts",
+		);
+	}
+	material.onBeforeCompile = (shader) => {
+		shader.fragmentShader = shader.fragmentShader.replace(
+			'#include <lights_lambert_pars_fragment>',
+			() => chunk.replace(bounced, () => through),
+		);
+	};
+	// The same shader for every pine, and no other material's.
+	material.customProgramCacheKey = () => 'pine';
+	return material;
+};
+
 /**
  * Creates the kinds of pine, to draw each kind's trees in one go.
  * @returns Each kind's geometry and material.
  */
 export const createPines = (): Pines => ({
 	geometries: kinds.map((kind, i) => pine(kind, i + 1)),
-	materials: kindTints.map(
-		(color) =>
-			new MeshLambertMaterial({
-				color,
-				vertexColors: true,
-				flatShading: true,
-			}),
-	),
+	materials: kindTints.map((color) => createPineMaterial({ color })),
 });
 
 /**

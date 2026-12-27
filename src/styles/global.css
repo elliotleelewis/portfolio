@@ -64,11 +64,13 @@
 
 	/*
 	 * The 3D scene's light and air (src/game/atmosphere.ts): the haze and
-	 * sky, the sun (the moon, by night), and light from the sky above and
+	 * sky at the horizon, the sun (the moon, by night), the sky overhead
+	 * (the zenith), and light from the sky above and
 	 * the ground below. My lantern by night is the accent.
 	 */
 	--scene-fog: light-dark(oklch(91.2% 0.007 219.6), oklch(26% 0.025 220));
 	--scene-sun: light-dark(oklch(96.8% 0.029 80.7), oklch(86% 0.04 245));
+	--scene-zenith: light-dark(oklch(80% 0.055 235), oklch(15% 0.035 262));
 	--scene-sky: light-dark(oklch(97.4% 0.004 236.5), oklch(48% 0.05 240));
 	--scene-ground: light-dark(oklch(46.2% 0.057 128.4), oklch(20% 0.02 160));
 }

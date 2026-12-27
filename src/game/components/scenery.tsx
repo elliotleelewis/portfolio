@@ -24,8 +24,10 @@ import {
 import type { Mirror } from '../direction';
 import { withBudget } from '../draw-budget';
 import { disposeObject } from '../easter-eggs';
+import { LightShafts } from '../light-shafts';
 import { lightWithEnvironment } from '../look/environment';
 import { Motes } from '../motes';
+import { createSky } from '../sky';
 import { SYSTEM_ORDER } from '../systems';
 import { createMountains, createStars } from '../world';
 
@@ -38,6 +40,14 @@ const sunOffset = new Vector3(20, 40, 15);
 const shadowSoftness = 3;
 // Where my lantern hangs, above what it lights.
 const lanternOffset = new Vector3(0, 5, 0);
+
+/**
+ * Which way the sun (or moon) is.
+ * @param mirror - -1 to put it on the other side.
+ * @returns Its direction, in world space.
+ */
+const sunSide = (mirror: Mirror): Vector3 =>
+	sunOffset.clone().setX(sunOffset.x * mirror);
 
 const dark = '(prefers-color-scheme: dark)';
 
@@ -142,9 +152,7 @@ const Lighting: FC<LightingProps> = ({
 	focus,
 	mirror,
 }) => {
-	const [offset] = useState(() =>
-		sunOffset.clone().setX(sunOffset.x * mirror),
-	);
+	const [offset] = useState(() => sunSide(mirror));
 	const sun = useMemo(() => {
 		const light = new DirectionalLight();
 		light.position.copy(offset);
@@ -227,7 +235,7 @@ const Reflections: FC<ReflectionsProps> = ({ atmosphere, mirror }) => {
 				scene,
 				renderer,
 				atmosphere,
-				sunOffset.clone().setX(sunOffset.x * mirror),
+				sunSide(mirror),
 				atmosphere.environmentIntensity,
 			),
 		[renderer, scene, atmosphere, mirror],
@@ -238,21 +246,28 @@ const Reflections: FC<ReflectionsProps> = ({ atmosphere, mirror }) => {
 
 interface HorizonProps {
 	atmosphere: Atmosphere;
+	// -1 to put the sun on the other side, for a mirrored scene.
+	mirror: Mirror;
 }
 
 /**
- * A ring of distant peaks that stays on the horizon, and by night the stars
- * above them.
+ * A ring of distant peaks that stays on the horizon, the sky behind them, and
+ * by night the stars.
  * @param props - Component props.
  * @param props.atmosphere - The atmosphere.
+ * @param props.mirror - -1 to put the sun on the other side.
  * @returns The horizon.
  */
-const Horizon: FC<HorizonProps> = ({ atmosphere }) => {
+const Horizon: FC<HorizonProps> = ({ atmosphere, mirror }) => {
 	const stage = useStage();
 	// The peaks fade into the haze, so they're rebuilt when it changes.
 	const mountains = useMemo(
 		() => withBudget(createMountains(atmosphere.fog), 'horizon'),
 		[atmosphere.fog],
+	);
+	const sky = useMemo(
+		() => withBudget(createSky(atmosphere, sunSide(mirror)), 'horizon'),
+		[atmosphere, mirror],
 	);
 	const [stars] = useState(() =>
 		withBudget(createStars(atmosphere.sun), 'horizon'),
@@ -263,6 +278,13 @@ const Horizon: FC<HorizonProps> = ({ atmosphere }) => {
 			disposeObject(mountains);
 		},
 		[mountains],
+	);
+
+	useEffect(
+		() => () => {
+			disposeObject(sky);
+		},
+		[sky],
 	);
 
 	useEffect(
@@ -279,31 +301,34 @@ const Horizon: FC<HorizonProps> = ({ atmosphere }) => {
 	useSystem(SYSTEM_ORDER.follow, () => {
 		mountains.position.copy(stage.camera.position);
 		stars.position.copy(stage.camera.position);
+		sky.position.copy(stage.camera.position);
 	});
 
 	return (
 		<>
 			<primitive object={mountains} />
 			<primitive object={stars} />
+			<primitive object={sky} />
 		</>
 	);
 };
 
-interface AirProps extends Pick<LightingProps, 'atmosphere' | 'focus'> {
+interface AirProps extends Omit<LightingProps, 'reach' | 'depth'> {
 	// How steep the ground is, in radians.
 	tilt: number;
 }
 
 /**
- * What drifts in the air around the action: flecks of paper by day,
- * fireflies by night.
+ * What's in the air around the action: flecks of paper by day, fireflies by
+ * night, and shafts of light.
  * @param props - Component props.
  * @param props.atmosphere - The atmosphere.
  * @param props.focus - Where the action is.
+ * @param props.mirror - -1 to put the sun on the other side.
  * @param props.tilt - How steep the ground is.
- * @returns The motes.
+ * @returns What's in the air.
  */
-const Air: FC<AirProps> = ({ atmosphere, focus, tilt }) => {
+const Air: FC<AirProps> = ({ atmosphere, focus, mirror, tilt }) => {
 	const stage = useStage();
 	const motes = useMemo(() => {
 		const made = new Motes(
@@ -313,11 +338,17 @@ const Air: FC<AirProps> = ({ atmosphere, focus, tilt }) => {
 		withBudget(made.mesh, 'effects');
 		return made;
 	}, [tilt]);
+	const shafts = useMemo(() => {
+		const made = new LightShafts(tilt, sunSide(mirror));
+		withBudget(made.mesh, 'light shafts');
+		return made;
+	}, [tilt, mirror]);
 	const [point] = useState(() => new Vector3());
 
 	useLayoutEffect(() => {
 		motes.light(atmosphere);
-	}, [atmosphere, motes]);
+		shafts.light(atmosphere);
+	}, [atmosphere, motes, shafts]);
 
 	useEffect(
 		() => () => {
@@ -326,11 +357,25 @@ const Air: FC<AirProps> = ({ atmosphere, focus, tilt }) => {
 		[motes],
 	);
 
+	useEffect(
+		() => () => {
+			shafts.dispose();
+		},
+		[shafts],
+	);
+
 	useSystem(SYSTEM_ORDER.follow, (dt) => {
-		motes.update(dt, focus(point), stage.camera.position);
+		focus(point);
+		motes.update(dt, point, stage.camera.position);
+		shafts.update(point, stage.camera.position);
 	});
 
-	return <primitive object={motes.mesh} />;
+	return (
+		<>
+			<primitive object={motes.mesh} />
+			<primitive object={shafts.mesh} />
+		</>
+	);
 };
 
 interface Props extends Omit<LightingProps, 'atmosphere'> {
@@ -361,8 +406,13 @@ export const Surroundings: FC<Props> = ({ near, far, tilt, ...lighting }) => {
 			<Sky fog={atmosphere.fog} near={near} far={far} />
 			<Lighting atmosphere={atmosphere} {...lighting} />
 			<Reflections atmosphere={atmosphere} mirror={lighting.mirror} />
-			<Horizon atmosphere={atmosphere} />
-			<Air atmosphere={atmosphere} focus={lighting.focus} tilt={tilt} />
+			<Horizon atmosphere={atmosphere} mirror={lighting.mirror} />
+			<Air
+				atmosphere={atmosphere}
+				focus={lighting.focus}
+				mirror={lighting.mirror}
+				tilt={tilt}
+			/>
 		</>
 	);
 };

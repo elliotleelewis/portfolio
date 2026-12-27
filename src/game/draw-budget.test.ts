@@ -17,6 +17,7 @@ import {
 } from 'three';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { readAtmosphere } from './atmosphere';
 import { type BearActor, Bears, MAX_BEARS } from './bears';
 import { createCharacter } from './character';
 import { ChaseCamera } from './chase-camera';
@@ -26,8 +27,10 @@ import { ALL_EASTER_EGGS, mergeParts } from './easter-eggs';
 import { Effects } from './effects';
 import { Forest, TREE_COUNT, type Tree } from './forest';
 import { createGalleryGround, createGalleryTrees } from './gallery-scenery';
+import { LightShafts, SHAFT_CAPACITY } from './light-shafts';
 import { Motes } from './motes';
 import { Player } from './player';
+import { createSky } from './sky';
 import { isBlockingChaseView } from './view';
 import {
 	CHUNK_LENGTH,
@@ -38,6 +41,9 @@ import {
 	createStars,
 	shapeGroundChunk,
 } from './world';
+
+// Its colours don't matter here.
+const atmosphere = readAtmosphere(() => 'oklch(50% 0.1 200)', 'day');
 
 interface Cost {
 	// Draw calls, counting a shadow caster twice: once for the picture and
@@ -70,7 +76,10 @@ const budgets: Record<DrawBudget, Cost> = {
 	ground: { draws: 6, triangles: 15_000 },
 	// One disc under each thing on the ground, all in one go.
 	'contact shadows': { draws: 1, triangles: 6000 },
-	horizon: { draws: 2, triangles: 20_000 },
+	// The mountains, the stars and the sky.
+	horizon: { draws: 3, triangles: 20_000 },
+	// Every shaft of light, in one go.
+	'light shafts': { draws: 1, triangles: 1500 },
 	effects: { draws: 4, triangles: 2500 },
 	// Mostly pines, as above.
 	'gallery scenery': { draws: 8, triangles: 75_000 },
@@ -355,8 +364,16 @@ describe('drawing budget', () => {
 		horizon.add(
 			createMountains(new Color('#ffffff')),
 			createStars(new Color('#ffffff')),
+			createSky(atmosphere, new Vector3(20, 40, 15)),
 		);
 		expectWithin('horizon', costOf(horizon, 'horizon'));
+	});
+
+	it('keeps the light shafts within theirs, with every one there is', () => {
+		const shafts = new LightShafts(0, new Vector3(20, 40, 15));
+		shafts.mesh.count = SHAFT_CAPACITY;
+		expectWithin('light shafts', costOf(shafts.mesh, 'light shafts'));
+		shafts.dispose();
 	});
 
 	it('keeps the effects within theirs, mid-smash', () => {

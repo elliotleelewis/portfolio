@@ -28,6 +28,8 @@ export interface Atmosphere {
 	timeOfDay: TimeOfDay;
 	// The haze everything far off fades into, and the sky behind it.
 	fog: Color;
+	// The sky overhead, clear of the haze.
+	zenith: Color;
 	// The sun, or by night the moon, and how bright it is.
 	sun: Color;
 	sunIntensity: number;
@@ -145,6 +147,7 @@ export const readAtmosphere = (
 	return {
 		timeOfDay,
 		fog: colour('--scene-fog'),
+		zenith: colour('--scene-zenith'),
 		sun: colour('--scene-sun'),
 		sky: colour('--scene-sky'),
 		ground: colour('--scene-ground'),

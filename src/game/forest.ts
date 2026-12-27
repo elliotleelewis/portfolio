@@ -7,7 +7,7 @@ import {
 	MathUtils,
 	Matrix4,
 	Mesh,
-	MeshLambertMaterial,
+	type MeshLambertMaterial,
 	Object3D,
 	Quaternion,
 	type Scene,
@@ -17,7 +17,12 @@ import {
 
 import type { ContactShadows } from './contact-shadows';
 import { withBudget } from './draw-budget';
-import { PINE_CONTACT, createPines, pineTint } from './pines';
+import {
+	PINE_CONTACT,
+	createPineMaterial,
+	createPines,
+	pineTint,
+} from './pines';
 import { APPEAR_AHEAD, LANE_HALF_WIDTH, terrainHeight } from './world';
 
 // How far behind me a tree goes before it's recycled.
@@ -74,11 +79,7 @@ type Ghost = Mesh<BufferGeometry, MeshLambertMaterial>;
 const createGhost = (): Ghost => {
 	const ghost = new Mesh(
 		undefined,
-		new MeshLambertMaterial({
-			vertexColors: true,
-			flatShading: true,
-			transparent: true,
-		}),
+		createPineMaterial({ transparent: true }),
 	);
 	// Placed straight from its tree's body.
 	ghost.matrixAutoUpdate = false;

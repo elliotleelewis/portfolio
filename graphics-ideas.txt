@@ -115,8 +115,11 @@ DO THESE (first batch: built 2026-12-27)
          near the camera, and clear of what I have to dodge.
 
 
-MAYBE, LATER
-------------
+MAYBE, LATER (second batch: built 2026-12-27)
+---------------------------------------------
+
+"Now" below is how each was before. Left out: a glow round the lantern. The
+ground cut it off in a hard line, and it washed the easter eggs out.
 
 6. HDRI sky
    Now:  The backdrop is one flat colour. The lighting half of an HDRI is
@@ -127,7 +130,8 @@ MAYBE, LATER
          same way as the environment, with a sun or moon and a few
          cut-paper clouds. One or two draw calls.
    Watch: The horizon has to match the haze exactly, or distant trees show
-         up as they appear. The horizon's budget of 2 draw calls is spent.
+         up as they appear. The horizon's budget went from 2 draw calls
+         to 3 for it.
 
 7. Volumetric light
    Now:  Distance haze only.

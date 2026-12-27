@@ -1,21 +1,34 @@
 import {
-	BufferAttribute,
 	Color,
 	Group,
 	InstancedMesh,
 	Matrix4,
 	Mesh,
 	MeshLambertMaterial,
-	PlaneGeometry,
 	Quaternion,
 	Vector3,
 } from 'three';
 
+import { ContactShadows, EGG_CONTACT } from './contact-shadows';
+import { ALL_EASTER_EGGS } from './easter-eggs';
 import { GALLERY_SPACING } from './gallery';
-import { createPines, pineTint } from './pines';
+import { createSheet, meadowColour, paintFolds } from './ground';
+import { PINE_CONTACT, createPines, pineTint } from './pines';
 
 // How many trees to scatter around the row (before leaving it open).
 const treeCount = 260;
+
+/**
+ * The height of the clearing's ground: flat where the easter eggs stand, and
+ * gently rolling elsewhere.
+ * @param x - Along the row.
+ * @param z - Towards the camera.
+ * @returns The height.
+ */
+const galleryHeight = (x: number, z: number): number =>
+	z < -12 || z > 16
+		? Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.3) * 0.6 - 0.05
+		: -0.02;
 
 /**
  * The clearing the easter eggs stand in: flat along the row, gently rolling
@@ -24,30 +37,15 @@ const treeCount = 260;
  * @returns The ground.
  */
 export const createGalleryGround = (count: number): Mesh => {
-	const geometry = new PlaneGeometry(
-		count * GALLERY_SPACING + 200,
-		240,
-		90,
-		60,
-	);
-	geometry.rotateX(-Math.PI / 2);
+	const geometry = createSheet(count * GALLERY_SPACING + 200, 240, 90, 60);
 	geometry.translate(((count - 1) * GALLERY_SPACING) / 2, 0, -40);
 	const position = geometry.getAttribute('position');
-	const colors = new Float32Array(position.count * 3);
-	const grass = new Color('#6d8448');
-	const scrub = new Color('#51683a');
-	const c = new Color();
 	for (let i = 0; i < position.count; i++) {
 		const x = position.getX(i);
 		const z = position.getZ(i);
-		// Flat where the easter eggs stand; gently rolling elsewhere.
-		const bumps = Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.3);
-		position.setY(i, z < -12 || z > 16 ? bumps * 0.6 - 0.05 : -0.02);
-		const n = Math.sin(x * 1.3 + z * 0.7) * Math.sin(z * 1.1 - x * 0.4);
-		c.copy(grass).lerp(scrub, (n + 1) / 2);
-		colors.set([c.r, c.g, c.b], i * 3);
+		position.setY(i, galleryHeight(x, z));
 	}
-	geometry.setAttribute('color', new BufferAttribute(colors, 3));
+	paintFolds(geometry, 0, meadowColour);
 	geometry.computeVertexNormals();
 	const mesh = new Mesh(
 		geometry,
@@ -74,6 +72,7 @@ export const createGalleryTrees = (count: number): Group => {
 	};
 	const up = new Vector3(0, 1, 0);
 	const placed: Matrix4[][] = geometries.map(() => []);
+	const contact = new ContactShadows(treeCount + count, galleryHeight);
 	for (let i = 0; i < treeCount; i++) {
 		const x = -40 + random() * (end + 80);
 		const z = -70 + random() * 110;
@@ -92,6 +91,10 @@ export const createGalleryTrees = (count: number): Group => {
 		}
 		const scale = 0.8 + random() * 0.5;
 		const yaw = random() * Math.PI * 2;
+		// Further back, the trees in front hide it.
+		if (z > -38) {
+			contact.add(x, z, PINE_CONTACT * scale);
+		}
 		placed[i % geometries.length].push(
 			new Matrix4().compose(
 				new Vector3(x, -0.1, z),
@@ -100,6 +103,20 @@ export const createGalleryTrees = (count: number): Group => {
 			),
 		);
 	}
+	for (const [i, { footprint, isOnTheMove }] of ALL_EASTER_EGGS.slice(
+		0,
+		count,
+	).entries()) {
+		if (footprint && !isOnTheMove) {
+			contact.add(
+				i * GALLERY_SPACING,
+				0,
+				footprint.halfWidth * EGG_CONTACT,
+				footprint.halfDepth * EGG_CONTACT,
+			);
+		}
+	}
+	group.add(contact.mesh);
 	// Every tree of each kind, drawn in one go, each tinted its own way.
 	const tint = new Color();
 	for (const [kind, matrices] of placed.entries()) {

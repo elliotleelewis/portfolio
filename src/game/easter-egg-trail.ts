@@ -12,6 +12,7 @@ import {
 	type WebGLRenderer,
 } from 'three';
 
+import { type ContactShadows, EGG_CONTACT } from './contact-shadows';
 import { withBudget } from './draw-budget';
 import {
 	EASTER_EGGS,
@@ -227,6 +228,24 @@ export class EasterEggTrail {
 				continue;
 			}
 			this.updateEgg(placed, placed.instance, dt, time);
+		}
+	}
+
+	/**
+	 * Darkens the ground under each easter egg still in one piece.
+	 * @param shadows - What darkens it.
+	 */
+	public ground(shadows: ContactShadows): void {
+		for (const { egg, x, z, yaw, isSmashed, instance } of this._eggs) {
+			if (instance && !isSmashed && egg.footprint && !egg.isOnTheMove) {
+				shadows.add(
+					x,
+					z,
+					egg.footprint.halfWidth * EGG_CONTACT,
+					egg.footprint.halfDepth * EGG_CONTACT,
+					yaw,
+				);
+			}
 		}
 	}
 

@@ -5,13 +5,16 @@ import {
 	ConeGeometry,
 	Float32BufferAttribute,
 	Group,
+	MathUtils,
 	Mesh,
 	MeshLambertMaterial,
-	PlaneGeometry,
 	Points,
 	PointsMaterial,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+import { createSheet, meadowColour, paintFolds } from './ground';
+import { patchyNoise } from './noise';
 
 // Steepness of the mountainside, in radians.
 export const SLOPE_ANGLE = 0.24;
@@ -64,10 +67,30 @@ export const terrainHeight = (x: number, z: number): number => {
 	);
 };
 
-const grass = new Color('#6d8448');
-const scrub = new Color('#51683a');
-const dirt = new Color('#8a7a5a');
 const rock = new Color('#8b8f8c');
+
+/**
+ * The colour of the mountainside at a spot: the meadow, turning to rock up
+ * the banks.
+ * @param x - Across the slope.
+ * @param z - Down the slope.
+ * @param into - Where to put the colour.
+ * @returns `into`.
+ */
+const mountainsideColour = (x: number, z: number, into: Color): Color => {
+	meadowColour(x, z, into);
+	const bank = Math.max(0, Math.abs(x) - LANE_HALF_WIDTH - 2);
+	return bank > 0
+		? into.lerp(
+				rock,
+				MathUtils.clamp(
+					bank / 30 + (patchyNoise(x, z, 12) - 0.5) * 0.5,
+					0,
+					0.7,
+				),
+			)
+		: into;
+};
 
 /**
  * Re-shapes a ground chunk so it continues the terrain around `centerZ`.
@@ -78,26 +101,14 @@ export const shapeGroundChunk = (mesh: Mesh, centerZ: number): void => {
 	mesh.position.z = centerZ;
 	const geometry = mesh.geometry;
 	const position = geometry.getAttribute('position');
-	const color = geometry.getAttribute('color');
-	const c = new Color();
 	for (let i = 0; i < position.count; i++) {
-		const x = position.getX(i);
-		const z = position.getZ(i) + centerZ;
-		const y = terrainHeight(x, z);
-		position.setY(i, y);
-		const n = Math.sin(x * 1.3 + z * 0.7) * Math.sin(z * 1.1 - x * 0.4);
-		c.copy(grass).lerp(scrub, (n + 1) / 2);
-		if (n > 0.75) {
-			c.lerp(dirt, 0.6);
-		}
-		const bank = Math.max(0, Math.abs(x) - LANE_HALF_WIDTH - 2);
-		if (bank > 0) {
-			c.lerp(rock, Math.min(0.7, bank / 30 + Math.max(0, n) * 0.3));
-		}
-		color.setXYZ(i, c.r, c.g, c.b);
+		position.setY(
+			i,
+			terrainHeight(position.getX(i), position.getZ(i) + centerZ),
+		);
 	}
 	position.needsUpdate = true;
-	color.needsUpdate = true;
+	paintFolds(geometry, centerZ, mountainsideColour);
 	geometry.computeVertexNormals();
 	geometry.computeBoundingSphere();
 };
@@ -112,17 +123,12 @@ export const createGroundChunk = (
 	material: MeshLambertMaterial,
 	length = CHUNK_LENGTH,
 ): Mesh => {
-	const geometry = new PlaneGeometry(
+	const geometry = createSheet(
 		chunkWidth,
 		length,
 		50,
 		Math.round(length / 4),
 	);
-	geometry.rotateX(-Math.PI / 2);
-	const colors = new Float32Array(
-		geometry.getAttribute('position').count * 3,
-	);
-	geometry.setAttribute('color', new BufferAttribute(colors, 3));
 	const mesh = new Mesh(geometry, material);
 	mesh.receiveShadow = true;
 	return mesh;

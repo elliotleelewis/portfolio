@@ -41,6 +41,8 @@ export interface EasterEgg {
 	clearingRadius: number;
 	// Solid area I bounce off, as half-extents in local x and z.
 	footprint?: { halfWidth: number; halfDepth: number };
+	// Whether it runs about, so the ground isn't darkened under its middle.
+	isOnTheMove?: boolean;
 	gallery: EasterEggShowcase;
 	create: () => EasterEggInstance;
 }

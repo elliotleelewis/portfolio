@@ -1,4 +1,4 @@
-import { ShaderChunk } from 'three';
+import { patchShader } from './shader-patch';
 
 // How three.js measures the haze: depth straight ahead of the camera.
 const depth = 'vFogDepth = - mvPosition.z;';
@@ -22,34 +22,12 @@ const fade = `${tint}
 	if ( hazeFade > 0.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < hazeFade ) discard;`;
 
 /**
- * Swaps one piece of three.js's shader code for another.
- * @param chunk - The shader chunk's name.
- * @param from - The code to replace.
- * @param to - What to replace it with.
- */
-const patch = (
-	chunk: 'fog_fragment' | 'fog_vertex',
-	from: string,
-	to: string,
-): void => {
-	if (ShaderChunk[chunk].includes(to)) {
-		return;
-	}
-	if (!ShaderChunk[chunk].includes(from)) {
-		throw new Error(
-			`three.js's ${chunk} shader has changed: update haze.ts`,
-		);
-	}
-	ShaderChunk[chunk] = ShaderChunk[chunk].replace(from, () => to);
-};
-
-/**
  * Makes the haze thicken with distance, and swallow things whole rather than
  * turning them haze-coloured, so what's behind shows through. Changes
  * three.js's fog shaders for every material that uses fog, so call it before
  * anything is drawn.
  */
 export const fadeIntoHaze = (): void => {
-	patch('fog_vertex', depth, distance);
-	patch('fog_fragment', tint, fade);
+	patchShader('fog_vertex', depth, distance);
+	patchShader('fog_fragment', tint, fade);
 };

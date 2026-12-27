@@ -12,6 +12,7 @@ import {
 	FOG_NEAR,
 	GROUND_CHUNKS,
 	GROUND_RECYCLE_DISTANCE,
+	SLOPE_ANGLE,
 	createGroundChunk,
 	createLedge,
 	shapeGroundChunk,
@@ -115,11 +116,13 @@ export const GameWorld: FC<Props> = ({ game }) => {
 							far={FOG_FAR}
 							reach={30}
 							depth={120}
+							tilt={SLOPE_ANGLE}
 							focus={focus}
 							mirror={game.mirror}
 						/>
 						<Ground />
 						<Trees />
+						<OnSlope object={game.contactShadows} />
 						<OnSlope object={game.character} />
 						<OnSlope object={game.bears} />
 						<OnSlope object={game.easterEggs} />

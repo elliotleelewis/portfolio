@@ -36,6 +36,8 @@ const hollow = 0.22;
 // tips, a shaded inside and a dark underside, painted in so the shading
 // costs nothing to draw.
 const shade = { top: 1.15, long: 1.05, short: 0.75, under: 0.6, core: 0.4 };
+// How far the dark at a pine's foot reaches, in metres.
+export const PINE_CONTACT = 1.5;
 // The trunk's sides, and how far it's sunk into the ground.
 const trunkSides = 5;
 const trunkSink = 0.3;

@@ -15,8 +15,9 @@ import {
 	type WebGLRenderer,
 } from 'three';
 
+import type { ContactShadows } from './contact-shadows';
 import { withBudget } from './draw-budget';
-import { createPines, pineTint } from './pines';
+import { PINE_CONTACT, createPines, pineTint } from './pines';
 import { APPEAR_AHEAD, LANE_HALF_WIDTH, terrainHeight } from './world';
 
 // How far behind me a tree goes before it's recycled.
@@ -26,7 +27,7 @@ const recycleDistance = 25;
 export const TREE_WINDOW = APPEAR_AHEAD + recycleDistance;
 // Trees in the pool, recycled from behind me to ahead of me: about two for
 // every three metres of slope.
-const treeCount = Math.round((TREE_WINDOW + recycleDistance) * 0.67);
+export const TREE_COUNT = Math.round((TREE_WINDOW + recycleDistance) * 0.67);
 // How long a tree in the camera's way takes to fade out, in seconds.
 const fadeDuration = 0.3;
 
@@ -125,7 +126,7 @@ export class Forest<Occupant> {
 			const batch = new InstancedMesh(
 				geometry,
 				this._materials[kind],
-				Math.ceil((treeCount - kind) / kinds),
+				Math.ceil((TREE_COUNT - kind) / kinds),
 			);
 			// Each tree its own tint, kept wherever it's replanted.
 			for (let slot = 0; slot < batch.count; slot++) {
@@ -141,7 +142,7 @@ export class Forest<Occupant> {
 			return batch;
 		});
 
-		this.trees = Array.from({ length: treeCount }, (_value, i) => {
+		this.trees = Array.from({ length: TREE_COUNT }, (_value, i) => {
 			const body = new Object3D();
 			body.matrixAutoUpdate = false;
 			return {
@@ -412,6 +413,21 @@ export class Forest<Occupant> {
 			tree.body.quaternion.multiplyQuaternions(this._q, this._q2);
 		}
 		this.draw();
+	}
+
+	/**
+	 * Darkens the ground at the foot of each tree still standing.
+	 * @param shadows - What darkens it.
+	 * @param from - How far down the slope to stop.
+	 */
+	public ground(shadows: ContactShadows, from: number): void {
+		for (const { body, opacity, state } of this.trees) {
+			const { x, z } = body.position;
+			// Those above the slope's top are off the ledge's edge, unseen.
+			if (state === 'standing' && z < 0 && z > from) {
+				shadows.add(x, z, PINE_CONTACT * body.scale.x * opacity);
+			}
+		}
 	}
 
 	public dispose(): void {

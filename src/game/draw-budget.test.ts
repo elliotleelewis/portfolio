@@ -20,11 +20,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { type BearActor, Bears, MAX_BEARS } from './bears';
 import { createCharacter } from './character';
 import { ChaseCamera } from './chase-camera';
+import { ContactShadows } from './contact-shadows';
 import type { DrawBudget } from './draw-budget';
 import { ALL_EASTER_EGGS, mergeParts } from './easter-eggs';
 import { Effects } from './effects';
-import { Forest, type Tree } from './forest';
+import { Forest, TREE_COUNT, type Tree } from './forest';
 import { createGalleryGround, createGalleryTrees } from './gallery-scenery';
+import { Motes } from './motes';
 import { Player } from './player';
 import { isBlockingChaseView } from './view';
 import {
@@ -66,6 +68,8 @@ const budgets: Record<DrawBudget, Cost> = {
 	// triangles than plain cones, and no more draw calls.
 	trees: { draws: 16, triangles: 65_000 },
 	ground: { draws: 6, triangles: 15_000 },
+	// One disc under each thing on the ground, all in one go.
+	'contact shadows': { draws: 1, triangles: 6000 },
 	horizon: { draws: 2, triangles: 20_000 },
 	effects: { draws: 4, triangles: 2500 },
 	// Mostly pines, as above.
@@ -333,6 +337,19 @@ describe('drawing budget', () => {
 		expectWithin('ground', costOf(ground, 'ground'));
 	});
 
+	it('keeps the contact shadows within theirs, with every one there is', () => {
+		const capacity = TREE_COUNT + MAX_BEARS + 8;
+		const shadows = new ContactShadows(capacity, () => 0);
+		for (let i = 0; i < capacity; i++) {
+			shadows.add(i, 0, 1);
+		}
+		expectWithin(
+			'contact shadows',
+			costOf(shadows.mesh, 'contact shadows'),
+		);
+		shadows.dispose();
+	});
+
 	it('keeps the horizon within its', () => {
 		const horizon = new Group();
 		horizon.add(
@@ -355,7 +372,15 @@ describe('drawing budget', () => {
 			drift: { x: 0, z: 0 },
 		});
 		effects.update(1 / 60);
-		expectWithin('effects', costOf(effects.group, 'effects'));
+		const motes = new Motes(0);
+		expectWithin(
+			'effects',
+			total(
+				costOf(effects.group, 'effects'),
+				costOf(motes.mesh, 'effects'),
+			),
+		);
+		motes.dispose();
 		effects.dispose();
 	});
 

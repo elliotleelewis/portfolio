@@ -8,15 +8,18 @@ import {
 	type WebGLRenderer,
 } from 'three';
 
-import { type BearActor, Bears } from './bears';
+import { type BearActor, Bears, MAX_BEARS } from './bears';
 import { ChaseCamera } from './chase-camera';
+import { ContactShadows } from './contact-shadows';
 import { bearChance } from './difficulty';
 import { type Mirror, type ReadingDirection, mirrorFor } from './direction';
+import { withBudget } from './draw-budget';
 import { EasterEggTrail, type PlacedEasterEgg } from './easter-egg-trail';
 import type { Shattered } from './easter-eggs';
 import { Effects } from './effects';
-import type { Forest, ForestHooks, Tree } from './forest';
+import { type Forest, type ForestHooks, TREE_COUNT, type Tree } from './forest';
 import { GameAudio } from './game-audio';
+import { gradeColours } from './grade';
 import { fadeIntoHaze } from './haze';
 import {
 	LOOK_START,
@@ -67,6 +70,13 @@ export interface GameInput {
 
 // How far past an easter egg's clearing a smash reaches bears.
 const blastReach = 12;
+// How far ahead things darken the ground under them: past this, the haze
+// hides it.
+const contactReach = 110;
+// How far the dark under me reaches.
+const myContact = 0.75;
+// Room for the dark under me and the easter eggs.
+const contactSpare = 8;
 // How long after being caught before the game-over screen shows.
 const gameOverDelay = 1.6;
 // How much faster I finish looking around once released from the start, so
@@ -87,6 +97,11 @@ export class Game implements StageScene {
 	private readonly _player: Player;
 	private _forest: Forest<BearActor> | undefined;
 	private readonly _effects = new Effects();
+	// Under every tree, bear and easter egg, and me.
+	private readonly _contact = new ContactShadows(
+		TREE_COUNT + MAX_BEARS + contactSpare,
+		terrainHeight,
+	);
 	private readonly _bears: Bears;
 	private readonly _trail: EasterEggTrail;
 	// What I hear, once the page has sound.
@@ -130,8 +145,10 @@ export class Game implements StageScene {
 
 	public constructor(callbacks: GameCallbacks, options: GameOptions = {}) {
 		this._callbacks = callbacks;
+		withBudget(this._contact.mesh, 'contact shadows');
 		// Before anything is drawn, so every material picks it up.
 		fadeIntoHaze();
+		gradeColours();
 		if (options.skipIntro) {
 			this._time = STAR_END - 0.4;
 		}
@@ -203,6 +220,7 @@ export class Game implements StageScene {
 		this.systems.add(SYSTEM_ORDER.follow, () => {
 			// Once everything that moves the bears has.
 			this._bears.draw();
+			this.darkenGround();
 			this._bears.pinAlerts(this.camera);
 		});
 		this.systems.add(SYSTEM_ORDER.sound, () => {
@@ -245,6 +263,21 @@ export class Game implements StageScene {
 			controls,
 			this._caughtAt !== undefined,
 		);
+		if (this._player.isRolling && this._caughtAt === undefined) {
+			this._effects.kickUp(this._player.position, this._player.speed, dt);
+		}
+	}
+
+	/**
+	 * Darkens the ground under everything that's standing on it.
+	 */
+	private darkenGround(): void {
+		const { x, z } = this._player.position;
+		this._contact.clear();
+		this._contact.add(x, z, myContact);
+		this._bears.ground(this._contact);
+		this._trail.ground(this._contact);
+		this._forest?.ground(this._contact, z - contactReach);
 	}
 
 	private checkHits(): void {
@@ -413,6 +446,11 @@ export class Game implements StageScene {
 		return this._effects.group;
 	}
 
+	// The dark under everything on the ground, to add to the slope.
+	public get contactShadows(): Object3D {
+		return this._contact.mesh;
+	}
+
 	public get camera(): PerspectiveCamera {
 		return this._camera.camera;
 	}
@@ -538,6 +576,7 @@ export class Game implements StageScene {
 		this._bears.dispose();
 		this._trail.dispose();
 		this._effects.dispose();
+		this._contact.dispose();
 		this._audio?.dispose();
 	}
 }

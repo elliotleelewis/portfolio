@@ -20,6 +20,8 @@ import { terrainHeight } from './world';
 
 // Bits of needle, bark and dirt, reused round-robin.
 const debrisCount = 320;
+// How far I roll between kicking up bits of turf, in metres.
+const kickEvery = 1.6;
 // How long a smash's fireball and smoke last, in seconds.
 const blastDuration = 0.7;
 
@@ -28,6 +30,7 @@ interface Debris {
 	velocity: Vector3;
 	spin: Vector3;
 	rotation: Vector3;
+	size: number;
 	life: number;
 }
 
@@ -71,6 +74,8 @@ export interface Burst {
 	upward: [number, number];
 	// Speed added to every bit, e.g. carried on from how fast I was going.
 	drift: { x: number; z: number };
+	// How big the bits are, next to the needles and bark of a toppled tree.
+	size?: number;
 }
 
 /**
@@ -87,6 +92,8 @@ export class Effects {
 	private readonly _q = new Quaternion();
 	private readonly _m = new Matrix4();
 	private _debrisCursor = 0;
+	// How far I've rolled since I last kicked any up.
+	private _rolled = 0;
 
 	// Everything flying about, in the slope's space.
 	public readonly group = withBudget(new Group(), 'effects');
@@ -105,6 +112,7 @@ export class Effects {
 				velocity: new Vector3(),
 				spin: new Vector3(),
 				rotation: new Vector3(),
+				size: 1,
 				life: 0,
 			});
 			color.set(i % 5 === 0 ? '#6b4d33' : '#3f6532');
@@ -156,7 +164,7 @@ export class Effects {
 				d.velocity.y = Math.abs(d.velocity.y);
 			}
 			d.rotation.addScaledVector(d.spin, dt);
-			const scale = Math.max(0, Math.min(1, d.life * 2));
+			const scale = d.size * Math.max(0, Math.min(1, d.life * 2));
 			this._q.setFromAxisAngle(
 				this._v.copy(d.rotation).normalize(),
 				d.rotation.length(),
@@ -237,10 +245,11 @@ export class Effects {
 	 * @param burst - Where from, how many, and how they fly.
 	 */
 	public burst(burst: Burst): void {
-		const { origin, count, lift, spread, upward, drift } = burst;
+		const { origin, count, lift, spread, upward, drift, size = 1 } = burst;
 		for (let i = 0; i < count; i++) {
 			const d = this._debris[this._debrisCursor];
 			this._debrisCursor = (this._debrisCursor + 1) % debrisCount;
+			d.size = size;
 			d.life = MathUtils.randFloat(0.8, 1.6);
 			d.position
 				.copy(origin)
@@ -256,6 +265,30 @@ export class Effects {
 				MathUtils.randFloatSpread(14),
 			);
 		}
+	}
+
+	/**
+	 * Kicks up bits of turf behind me as I roll, more of them the faster I
+	 * go.
+	 * @param from - Where I touch the ground.
+	 * @param speed - How fast I'm rolling.
+	 * @param dt - Seconds since the last step.
+	 */
+	public kickUp(from: Vector3, speed: number, dt: number): void {
+		this._rolled += speed * dt;
+		if (this._rolled < kickEvery) {
+			return;
+		}
+		this._rolled %= kickEvery;
+		this.burst({
+			origin: from,
+			count: 2,
+			lift: [0, 0.1],
+			spread: { x: 3, z: 2 },
+			upward: [1.5, 4],
+			drift: { x: 0, z: -speed * 0.35 },
+			size: 0.45,
+		});
 	}
 
 	/**

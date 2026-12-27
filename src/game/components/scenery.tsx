@@ -25,6 +25,7 @@ import type { Mirror } from '../direction';
 import { withBudget } from '../draw-budget';
 import { disposeObject } from '../easter-eggs';
 import { lightWithEnvironment } from '../look/environment';
+import { Motes } from '../motes';
 import { SYSTEM_ORDER } from '../systems';
 import { createMountains, createStars } from '../world';
 
@@ -32,6 +33,9 @@ import { useStage, useSystem } from './game-context';
 
 // Where the sun sits relative to what it lights.
 const sunOffset = new Vector3(20, 40, 15);
+// How soft the edges of shadows are, in the shadow map's texels. Only a
+// little: cut paper's are crisp, and much more turns grainy.
+const shadowSoftness = 3;
 // Where my lantern hangs, above what it lights.
 const lanternOffset = new Vector3(0, 5, 0);
 
@@ -152,6 +156,7 @@ const Lighting: FC<LightingProps> = ({
 		shadow.top = reach;
 		shadow.bottom = -reach;
 		shadow.far = depth;
+		light.shadow.radius = shadowSoftness;
 		light.shadow.bias = -0.0005;
 		light.shadow.normalBias = 0.03;
 		return light;
@@ -284,7 +289,53 @@ const Horizon: FC<HorizonProps> = ({ atmosphere }) => {
 	);
 };
 
+interface AirProps extends Pick<LightingProps, 'atmosphere' | 'focus'> {
+	// How steep the ground is, in radians.
+	tilt: number;
+}
+
+/**
+ * What drifts in the air around the action: flecks of paper by day,
+ * fireflies by night.
+ * @param props - Component props.
+ * @param props.atmosphere - The atmosphere.
+ * @param props.focus - Where the action is.
+ * @param props.tilt - How steep the ground is.
+ * @returns The motes.
+ */
+const Air: FC<AirProps> = ({ atmosphere, focus, tilt }) => {
+	const stage = useStage();
+	const motes = useMemo(() => {
+		const made = new Motes(
+			tilt,
+			matchMedia('(prefers-reduced-motion: reduce)').matches,
+		);
+		withBudget(made.mesh, 'effects');
+		return made;
+	}, [tilt]);
+	const [point] = useState(() => new Vector3());
+
+	useLayoutEffect(() => {
+		motes.light(atmosphere);
+	}, [atmosphere, motes]);
+
+	useEffect(
+		() => () => {
+			motes.dispose();
+		},
+		[motes],
+	);
+
+	useSystem(SYSTEM_ORDER.follow, (dt) => {
+		motes.update(dt, focus(point), stage.camera.position);
+	});
+
+	return <primitive object={motes.mesh} />;
+};
+
 interface Props extends Omit<LightingProps, 'atmosphere'> {
+	// How steep the ground is, in radians.
+	tilt: number;
 	// Where the haze starts, and where it hides everything.
 	near: number;
 	far: number;
@@ -300,9 +351,10 @@ interface Props extends Omit<LightingProps, 'atmosphere'> {
  * @param props.depth - How far the sun's shadows go.
  * @param props.focus - Where the light falls.
  * @param props.mirror - -1 to put the sun on the other side.
+ * @param props.tilt - How steep the ground is.
  * @returns The surroundings.
  */
-export const Surroundings: FC<Props> = ({ near, far, ...lighting }) => {
+export const Surroundings: FC<Props> = ({ near, far, tilt, ...lighting }) => {
 	const atmosphere = useAtmosphere();
 	return (
 		<>
@@ -310,6 +362,7 @@ export const Surroundings: FC<Props> = ({ near, far, ...lighting }) => {
 			<Lighting atmosphere={atmosphere} {...lighting} />
 			<Reflections atmosphere={atmosphere} mirror={lighting.mirror} />
 			<Horizon atmosphere={atmosphere} />
+			<Air atmosphere={atmosphere} focus={lighting.focus} tilt={tilt} />
 		</>
 	);
 };

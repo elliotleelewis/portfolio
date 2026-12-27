@@ -69,6 +69,7 @@ export const GalleryWorld: FC<Props> = ({ gallery }) => {
 						far={160}
 						reach={14}
 						depth={90}
+						tilt={0}
 						focus={focus}
 						mirror={gallery.mirror}
 					/>

@@ -34,4 +34,19 @@ describe('makePaper', () => {
 		makePaper();
 		expect(ShaderLib.physical.fragmentShader).toBe(once);
 	});
+
+	it('only works out the fibres close up, as they cost a phone a lot', () => {
+		makePaper();
+		for (const { fragmentShader } of [
+			ShaderLib.physical,
+			ShaderLib.lambert,
+		]) {
+			const [everywhere, closeUp] = fragmentShader.split(
+				'if ( close > 0.0 ) {',
+				2,
+			);
+			expect(everywhere).not.toContain('sheet * 2.5');
+			expect(closeUp).toContain('sheet * 2.5');
+		}
+	});
 });

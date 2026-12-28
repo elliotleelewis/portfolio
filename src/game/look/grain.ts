@@ -136,6 +136,10 @@ uniform sampler2D paperGrain;
 varying vec3 vPaper;
 varying vec4 vCrease;`;
 
+// How far from the camera the fibres start to fade, and where they're gone, in
+// metres.
+const fibresFade = { from: 12, to: 20 };
+
 // The grain, in two sizes: fibres to see up close, and mottling to see from
 // the chase camera. Then the creases, where the paper's worn pale. Only matte
 // things are paper: the shinier a finish, the less it shows.
@@ -152,24 +156,34 @@ const fragmentPaper = `#include <normal_fragment_maps>
 		// doesn't flicker from one to the other.
 		vec3 side = abs( cross( dFdx( vPaper ), dFdy( vPaper ) ) ) * vec3( 1.0, 1.07, 1.03 );
 		vec2 sheet = side.y >= max( side.x, side.z ) ? vPaper.xz : side.x >= side.z ? vPaper.zy : vPaper.xy;
-		vec4 fibre = texture2D( paperGrain, sheet * 2.5 );
 		vec4 mottle = texture2D( paperGrain, sheet * 0.25 );
+		float light = ( mottle.z - 0.5 ) * 0.22;
+		float fibres = 0.5;
 
-		// Tilt the light on it, along the sheet's own directions.
-		vec3 eyeX = dFdx( - vViewPosition );
-		vec3 eyeY = dFdy( - vViewPosition );
+		// The fibres, and the light tilting on them, only up close: further
+		// off they're too fine to see, and most of the screen is far off, so
+		// it would cost a phone a lot for nothing.
 		vec2 sheetX = dFdx( sheet );
 		vec2 sheetY = dFdy( sheet );
-		vec3 acrossY = cross( eyeY, normal );
-		vec3 acrossX = cross( normal, eyeX );
-		vec3 along = acrossY * sheetX.x + acrossX * sheetY.x;
-		vec3 up = acrossY * sheetX.y + acrossX * sheetY.y;
-		float longest = max( dot( along, along ), dot( up, up ) );
-		vec2 tilt = ( fibre.xy - 0.5 ) * 0.7 + ( mottle.xy - 0.5 ) * 0.25;
-		if ( longest > 0.0 ) {
-			normal = normalize( normal + ( along * tilt.x + up * tilt.y ) * inversesqrt( longest ) * paper * faceDirection );
+		vec3 eyeX = dFdx( - vViewPosition );
+		vec3 eyeY = dFdy( - vViewPosition );
+		float close = paper * ( 1.0 - smoothstep( ${fibresFade.from.toFixed(1)}, ${fibresFade.to.toFixed(1)}, length( vViewPosition ) ) );
+		if ( close > 0.0 ) {
+			vec4 fibre = textureGrad( paperGrain, sheet * 2.5, sheetX * 2.5, sheetY * 2.5 );
+			fibres = mix( 0.5, fibre.z, close );
+			light += ( fibres - 0.5 ) * 0.3;
+			// Tilt the light on it, along the sheet's own directions.
+			vec3 acrossY = cross( eyeY, normal );
+			vec3 acrossX = cross( normal, eyeX );
+			vec3 along = acrossY * sheetX.x + acrossX * sheetY.x;
+			vec3 up = acrossY * sheetX.y + acrossX * sheetY.y;
+			float longest = max( dot( along, along ), dot( up, up ) );
+			vec2 tilt = ( fibre.xy - 0.5 ) * 0.7 + ( mottle.xy - 0.5 ) * 0.25;
+			if ( longest > 0.0 ) {
+				normal = normalize( normal + ( along * tilt.x + up * tilt.y ) * inversesqrt( longest ) * close * faceDirection );
+			}
 		}
-		diffuseColor.rgb *= 1.0 + paper * ( ( fibre.z - 0.5 ) * 0.3 + ( mottle.z - 0.5 ) * 0.22 );
+		diffuseColor.rgb *= 1.0 + paper * light;
 
 		if ( vCrease.w < 0.5 ) {
 			float away = min( vCrease.x, min( vCrease.y, vCrease.z ) );
@@ -177,7 +191,7 @@ const fragmentPaper = `#include <normal_fragment_maps>
 			// Thinner than a pixel, it fades rather than breaks up.
 			float worn = ( 1.0 - smoothstep( 0.0, max( vCrease.w, pixel ), away ) ) * min( 1.0, vCrease.w / pixel );
 			// Worn more in some places than others.
-			worn *= paper * smoothstep( 0.3, 0.7, mottle.z * 0.6 + fibre.z * 0.4 );
+			worn *= paper * smoothstep( 0.3, 0.7, mottle.z * 0.6 + fibres * 0.4 );
 			diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.3 + 0.035, worn );
 			paperRim += worn;
 		}

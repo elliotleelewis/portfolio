@@ -21,7 +21,6 @@ import { type Forest, type ForestHooks, TREE_COUNT, type Tree } from './forest';
 import { GameAudio } from './game-audio';
 import { gradeColours } from './grade';
 import { fadeIntoHaze } from './haze';
-import { HitStop } from './hit-stop';
 import { makePaper } from './look/grain';
 import {
 	LOOK_START,
@@ -88,9 +87,6 @@ const treeHop = 2.4;
 const smashHop = 6;
 // The softest landing that throws up turf.
 const thud = 3;
-// How long time's held as an easter egg goes up, and as a bear gets me.
-const smashHold = 0.14;
-const caughtHold = 0.22;
 // How long after being caught before the game-over screen shows.
 const gameOverDelay = 1.6;
 // How much faster I finish looking around once released from the start, so
@@ -111,7 +107,6 @@ export class Game implements StageScene {
 	private readonly _player: Player;
 	private _forest: Forest<BearActor> | undefined;
 	private readonly _effects = new Effects();
-	private readonly _hitStop = new HitStop();
 	// Under every tree, bear and easter egg, and me.
 	private readonly _contact = new ContactShadows(
 		TREE_COUNT + MAX_BEARS + contactSpare,
@@ -420,7 +415,6 @@ export class Game implements StageScene {
 		});
 		this._player.knock(smashHop);
 		this._forest?.rock(centre, smashRock.reach, smashRock.strength);
-		this._hitStop.hold(smashHold);
 		this._camera.punch(90);
 		this._camera.shake(0.6);
 		this._callbacks.onEasterEgg(placed.egg.id);
@@ -454,33 +448,8 @@ export class Game implements StageScene {
 		// The bear stands on the far side of me from the camera, so we're both
 		// in shot.
 		this._bears.maul(bear, this._v.copy(this._camera.offset).negate());
-		this._hitStop.hold(caughtHold);
 		this._camera.shake(0.5);
 		this._audio?.caught();
-	}
-
-	/**
-	 * Moves the game on, by its own time.
-	 * @param dt - Seconds since the last step.
-	 */
-	private move(dt: number): void {
-		this._isHurrying &&= this._time < STAR_START;
-		this._time += this._isHurrying ? dt * hurry : dt;
-		// Held at the start: keep looking around, rather than strike the pose.
-		if (this._isHeld && this._time >= STAR_START) {
-			this._time -= STAR_START - LOOK_START;
-		}
-		this.systems.run(dt);
-
-		if (
-			this._caughtAt === undefined ||
-			this._isGameOverReported ||
-			this._time - this._caughtAt <= gameOverDelay
-		) {
-			return;
-		}
-		this._isGameOverReported = true;
-		this._callbacks.onGameOver(this._score, this._player.distance);
 	}
 
 	public get scene(): Scene {
@@ -532,15 +501,14 @@ export class Game implements StageScene {
 	}
 
 	/**
-	 * Runs the game forward without waiting for real time, or being held on a
-	 * hit. Lets tests skip
+	 * Runs the game forward without waiting for real time. Lets tests skip
 	 * the intro or play out a crash quickly.
 	 * @param seconds - How much game time to simulate.
 	 */
 	public advance(seconds: number): void {
 		const steps = Math.ceil(seconds * 60);
 		for (let i = 0; i < steps; i++) {
-			this.move(1 / 60);
+			this.step(1 / 60);
 		}
 	}
 
@@ -624,11 +592,27 @@ export class Game implements StageScene {
 	}
 
 	/**
-	 * Moves the game on, held for a moment on a big hit.
+	 * Moves the game on.
 	 * @param dt - Seconds since the last step.
 	 */
 	public step(dt: number): void {
-		this.move(this._hitStop.pass(dt));
+		this._isHurrying &&= this._time < STAR_START;
+		this._time += this._isHurrying ? dt * hurry : dt;
+		// Held at the start: keep looking around, rather than strike the pose.
+		if (this._isHeld && this._time >= STAR_START) {
+			this._time -= STAR_START - LOOK_START;
+		}
+		this.systems.run(dt);
+
+		if (
+			this._caughtAt === undefined ||
+			this._isGameOverReported ||
+			this._time - this._caughtAt <= gameOverDelay
+		) {
+			return;
+		}
+		this._isGameOverReported = true;
+		this._callbacks.onGameOver(this._score, this._player.distance);
 	}
 
 	public dispose(): void {

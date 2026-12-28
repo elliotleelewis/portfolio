@@ -14,6 +14,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { createSheet, meadowColour, paintFolds } from './ground';
+import { SMOOTH_HAZE_ORDER } from './haze';
 import { patchyNoise } from './noise';
 
 // Steepness of the mountainside, in radians.
@@ -134,6 +135,7 @@ export const createGroundChunk = (
 	);
 	const mesh = new Mesh(geometry, material);
 	mesh.receiveShadow = true;
+	mesh.renderOrder = SMOOTH_HAZE_ORDER;
 	return mesh;
 };
 

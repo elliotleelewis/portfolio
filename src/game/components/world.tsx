@@ -5,6 +5,7 @@ import { type Mesh, MeshLambertMaterial, Vector3 } from 'three';
 import { withBudget } from '../draw-budget';
 import { disposeObject } from '../easter-eggs';
 import type { Game } from '../game';
+import { fadeSmoothly } from '../haze';
 import { SYSTEM_ORDER } from '../systems';
 import {
 	CHUNK_LENGTH,
@@ -41,10 +42,12 @@ interface GroundPieces {
 const Ground: FC = () => {
 	const game = useGame();
 	const ground = useMemo((): GroundPieces => {
-		const material = new MeshLambertMaterial({
-			vertexColors: true,
-			flatShading: true,
-		});
+		const material = fadeSmoothly(
+			new MeshLambertMaterial({
+				vertexColors: true,
+				flatShading: true,
+			}),
+		);
 		const ledge = withBudget(createLedge(material, 60), 'ground');
 		const chunks = Array.from({ length: GROUND_CHUNKS }, (_value, i) => {
 			const chunk = withBudget(createGroundChunk(material), 'ground');

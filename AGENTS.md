@@ -67,6 +67,7 @@ The site and the game share one look: a trail map on a misty mountain. Keep new 
   - The landscape (ground, trees, horizon) and effects stay Lambert or basic, cheap on a phone's many pixels. Their light and shade is painted into their vertex colours, like the pines' (`pines.ts`) and the ground's, one colour a fold (`ground.ts`, from the noise in `noise.ts`). What stands on the ground darkens it through `ContactShadows` (`contact-shadows.ts`), one draw call for them all.
   - The colour grade is part of the tone mapping (`grade.ts`), so it costs no extra pass. Change three.js's shaders for everything only through `patchShader` (`shader-patch.ts`), or for one material as `createPineMaterial` does (`pines.ts`).
   - The sky (`sky.ts`) is painted from `--scene-fog` at the horizon to `--scene-zenith` overhead. Keep the horizon exactly the haze's colour, or what fades into the haze shows against it.
+  - What the haze swallows dissolves by stipple (`haze.ts`), so the mountains show through it. Only the ground blends instead (`fadeSmoothly`), as its long, bright edge shows the dots: blending costs a phone more.
   - Shiny things reflect the scene's environment (`lightWithEnvironment`), made from the `--scene-*` colours. Its strength is `environmentIntensity` in `atmosphere.ts`, with the sky's light: they add up.
 - **Game UI** builds on `Button` (`src/hero/button.tsx`, with a `variant`) and `Card` (`src/hero/card.tsx`), not restyled `<button>`s or panels.
 

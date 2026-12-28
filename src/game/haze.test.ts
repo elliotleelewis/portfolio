@@ -1,7 +1,7 @@
-import { ShaderChunk } from 'three';
+import { MeshLambertMaterial, OneFactor, ShaderChunk, ZeroFactor } from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { fadeIntoHaze } from './haze';
+import { fadeIntoHaze, fadeSmoothly } from './haze';
 
 describe('fadeIntoHaze', () => {
 	it('fades out whatever the haze has swallowed, as well as tinting it', () => {
@@ -17,6 +17,17 @@ describe('fadeIntoHaze', () => {
 		fadeIntoHaze();
 		expect(ShaderChunk.fog_vertex).toContain('length( mvPosition.xyz )');
 		expect(ShaderChunk.fog_vertex).not.toContain('- mvPosition.z');
+	});
+
+	it('fades the ground smoothly, without the page showing through', () => {
+		fadeIntoHaze();
+		const ground = fadeSmoothly(new MeshLambertMaterial());
+		const [define] = Object.keys(ground.defines ?? {});
+		expect(ShaderChunk.fog_fragment).toContain(`#ifdef ${define}`);
+		// Blended, but drawn with what's solid.
+		expect(ground.transparent).toBe(false);
+		expect(ground.blendSrcAlpha).toBe(ZeroFactor);
+		expect(ground.blendDstAlpha).toBe(OneFactor);
 	});
 
 	it('only changes the shader once', () => {

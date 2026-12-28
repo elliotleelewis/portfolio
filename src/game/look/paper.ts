@@ -419,6 +419,26 @@ const isFoldable = (mesh: Mesh<BufferGeometry, Material>): boolean => {
 	);
 };
 
+// Shapes already folded, in the order they were, to use again for another
+// copy of the same thing. Folding is slow enough to drop a frame.
+export type KeptFolds = { source: BufferGeometry; paper: BufferGeometry }[];
+
+/**
+ * Whether two shapes are the same, corner for corner.
+ * @param a - One shape.
+ * @param b - The other.
+ * @returns True if they are.
+ */
+const isSameShape = (a: BufferGeometry, b: BufferGeometry): boolean =>
+	[
+		[a.getAttribute('position').array, b.getAttribute('position').array],
+		[a.index?.array ?? [], b.index?.array ?? []],
+	].every(
+		([these, those]) =>
+			these.length === those.length &&
+			these.every((value, i) => value === those[i]),
+	);
+
 /**
  * Folds everything made of plain parts as paper (models/README.md, "The
  * style"): each part's faces flat, each fold a little lighter or darker,
@@ -426,8 +446,13 @@ const isFoldable = (mesh: Mesh<BufferGeometry, Material>): boolean => {
  * parts are left as they are.
  * @param object - What to fold.
  * @param seed - Which shades its folds get.
+ * @param kept - Folds kept from the last copy of it, and where to keep these.
  */
-export const foldPaper = (object: Object3D, seed = 1): void => {
+export const foldPaper = (
+	object: Object3D,
+	seed = 1,
+	kept: KeptFolds = [],
+): void => {
 	const random = steadyRandom(seed);
 	const meshes: Mesh<BufferGeometry, Material>[] = [];
 	object.traverse((child) => {
@@ -452,10 +477,26 @@ export const foldPaper = (object: Object3D, seed = 1): void => {
 		) {
 			continue;
 		}
-		const paper =
-			folded.get(geometry) ??
-			fold(geometry.clone(), [1, 1, 1], folds, random);
-		folded.set(geometry, paper);
+		let paper = folded.get(geometry);
+		if (!paper) {
+			const last = kept.at(folded.size);
+			const keep =
+				last && isSameShape(last.source, geometry)
+					? last
+					: {
+							source: geometry,
+							paper: fold(
+								geometry.clone(),
+								[1, 1, 1],
+								folds,
+								random,
+							),
+						};
+			kept[folded.size] = keep;
+			// A copy, as whoever has it moves it about and frees it.
+			paper = keep.paper.clone();
+			folded.set(geometry, paper);
+		}
 		mesh.geometry = paper;
 		material.vertexColors = true;
 	}

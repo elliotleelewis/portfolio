@@ -1,4 +1,4 @@
-import { foldPaper } from '../look/paper';
+import { type KeptFolds, foldPaper } from '../look/paper';
 import { shuffle } from '../shuffle';
 
 import { BATTLESTATION } from './battlestation';
@@ -16,18 +16,21 @@ export type { EasterEgg, EasterEggInstance, EasterEggShowcase } from './types';
 
 /**
  * An easter egg, folded as paper each time it's made, like the rest of the
- * world (`foldPaper`).
+ * world (`foldPaper`). Its folds are kept, so the next copy's quick to make.
  * @param egg - The easter egg.
  * @returns It, folded.
  */
-const folded = (egg: EasterEgg): EasterEgg => ({
-	...egg,
-	create: () => {
-		const instance = egg.create();
-		foldPaper(instance.object);
-		return instance;
-	},
-});
+const folded = (egg: EasterEgg): EasterEgg => {
+	const kept: KeptFolds = [];
+	return {
+		...egg,
+		create: () => {
+			const instance = egg.create();
+			foldPaper(instance.object, 1, kept);
+			return instance;
+		},
+	};
+};
 
 // Landmarks from the stag do, in gallery order. Add new ones here.
 export const ALL_EASTER_EGGS: readonly EasterEgg[] = [

@@ -9,6 +9,7 @@ import {
 } from './easter-egg-trail';
 import { TREE_WINDOW } from './forest';
 import { Player } from './player';
+import { APPEAR_AHEAD } from './world';
 
 const player = (): Player =>
 	new Player({
@@ -64,6 +65,20 @@ describe('EasterEggTrail', () => {
 		trail.update(1 / 60, 10);
 		expect(trail.eggs).not.toContain(first);
 		expect(object?.parent).toBeNull();
+	});
+
+	it('creates, merges and shows an easter egg on separate steps, past the haze', () => {
+		const { me, trail, first } = setup();
+		me.position.set(40, 0, first.z + APPEAR_AHEAD + 10);
+		trail.update(1 / 60, 10);
+		expect(first.unmerged).toBeDefined();
+		expect(first.instance).toBeUndefined();
+		trail.update(1 / 60, 10);
+		expect(first.unmerged).toBeUndefined();
+		expect(first.instance?.object.parent).toBe(trail.group);
+		expect(first.instance?.object.visible).toBe(false);
+		trail.update(1 / 60, 10);
+		expect(first.instance?.object.visible).toBe(true);
 	});
 
 	it('smashes an easter egg I roll into, once', () => {

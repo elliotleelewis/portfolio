@@ -17,6 +17,7 @@ import { withBudget } from './draw-budget';
 import {
 	EASTER_EGGS,
 	type EasterEgg,
+	type EasterEggInstance,
 	type MergedEasterEgg,
 	type Shattered,
 	disposeObject,
@@ -24,7 +25,7 @@ import {
 } from './easter-eggs';
 import { TREE_WINDOW } from './forest';
 import type { Player } from './player';
-import { LANE_HALF_WIDTH, terrainHeight } from './world';
+import { APPEAR_AHEAD, LANE_HALF_WIDTH, terrainHeight } from './world';
 
 // Roughly how far apart the easter eggs are, in metres.
 export const EASTER_EGG_SPACING = 150;
@@ -38,8 +39,10 @@ export interface PlacedEasterEgg {
 	x: number;
 	z: number;
 	yaw: number;
-	// Created once it's close enough to matter, with its parts merged
-	// to take fewer draw calls.
+	// Created once it's close enough to matter, a step before its parts are
+	// merged.
+	unmerged: EasterEggInstance | undefined;
+	// With its parts merged to take fewer draw calls.
 	instance: MergedEasterEgg | undefined;
 	// Whether I've barrelled through it.
 	isSmashed: boolean;
@@ -117,9 +120,36 @@ export class EasterEggTrail {
 			x: MathUtils.randFloatSpread(margin * 2),
 			z,
 			yaw: MathUtils.randFloatSpread(0.6),
+			unmerged: undefined,
 			instance: undefined,
 			isSmashed: false,
 		});
+	}
+
+	/**
+	 * Creates an easter egg on one step, merges its parts on the next and
+	 * draws it on the one after, as all at once can drop a frame. There's
+	 * time: it's still past the haze, unless I've jumped ahead, and then it's
+	 * all done at once.
+	 * @param placed - The easter egg.
+	 */
+	private bringToLife(placed: PlacedEasterEgg): void {
+		const { egg, x, z, yaw } = placed;
+		const isHazed = z < this._player.position.z - APPEAR_AHEAD;
+		if (!placed.unmerged) {
+			placed.unmerged = egg.create();
+			if (isHazed) {
+				return;
+			}
+		}
+		placed.instance = mergeParts(placed.unmerged, egg.clearingRadius);
+		placed.unmerged = undefined;
+		const { object } = placed.instance;
+		withBudget(object, 'easter egg');
+		object.position.set(x, terrainHeight(x, z) - 0.05, z);
+		object.rotation.y = yaw;
+		object.visible = !isHazed;
+		this.group.add(object);
 	}
 
 	private updateEgg(
@@ -200,6 +230,9 @@ export class EasterEggTrail {
 			({ z }) => z > player.z + clearDistance,
 		);
 		for (const placed of behind) {
+			if (placed.unmerged) {
+				disposeObject(placed.unmerged.object);
+			}
 			if (placed.instance) {
 				placed.instance.unmerge();
 				placed.instance.object.removeFromParent();
@@ -210,21 +243,11 @@ export class EasterEggTrail {
 
 		for (const placed of this._eggs) {
 			if (!placed.instance && placed.z > player.z - TREE_WINDOW) {
-				placed.instance = mergeParts(
-					placed.egg.create(),
-					placed.egg.clearingRadius,
-				);
-				const { object } = placed.instance;
-				withBudget(object, 'easter egg');
-				object.position.set(
-					placed.x,
-					terrainHeight(placed.x, placed.z) - 0.05,
-					placed.z,
-				);
-				object.rotation.y = placed.yaw;
-				this.group.add(object);
+				this.bringToLife(placed);
+			} else if (placed.instance) {
+				placed.instance.object.visible = true;
 			}
-			if (!placed.instance) {
+			if (!placed.instance?.object.visible) {
 				continue;
 			}
 			this.updateEgg(placed, placed.instance, dt, time);
@@ -313,6 +336,11 @@ export class EasterEggTrail {
 		for (const instance of instances) {
 			instance.unmerge();
 			disposeObject(instance.object);
+		}
+		for (const { unmerged } of this._eggs) {
+			if (unmerged) {
+				disposeObject(unmerged.object);
+			}
 		}
 		for (const shattered of this._shattered) {
 			shattered.dispose();

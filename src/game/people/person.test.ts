@@ -3,13 +3,14 @@ import {
 	DoubleSide,
 	Mesh,
 	MeshBasicMaterial,
+	type Object3D,
 	Raycaster,
 	Vector3,
 } from 'three';
 import { describe, expect, it } from 'vitest';
 
 import * as cast from './cast';
-import { type PersonPart, personParts } from './person';
+import { type PersonPart, createPerson, personParts } from './person';
 
 const everyone = Object.entries(cast);
 const middle = new Vector3(0, 1.52, 0);
@@ -96,4 +97,30 @@ describe('personParts', () => {
 			}
 		},
 	);
+});
+
+const isMesh = (object: Object3D): object is Mesh => object instanceof Mesh;
+
+describe('createPerson', () => {
+	it('gives each copy of someone a shape of their own, all alike', () => {
+		const shapes = [0, 1].map(() => {
+			const { root } = createPerson(cast.READER, new MeshBasicMaterial());
+			const meshes: Mesh[] = [];
+			root.traverse((child) => {
+				if (isMesh(child)) {
+					meshes.push(child);
+				}
+			});
+			return meshes.map(({ geometry }) => geometry);
+		});
+		const [first, second] = shapes;
+		expect(first.length).toBeGreaterThan(0);
+		expect(second).toHaveLength(first.length);
+		for (const [i, geometry] of first.entries()) {
+			expect(second[i]).not.toBe(geometry);
+			expect(second[i].getAttribute('position').array).toEqual(
+				geometry.getAttribute('position').array,
+			);
+		}
+	});
 });

@@ -5,19 +5,10 @@ import { type Mesh, MeshLambertMaterial, Vector3 } from 'three';
 import { withBudget } from '../draw-budget';
 import { disposeObject } from '../easter-eggs';
 import type { Game } from '../game';
+import { GroundStrips } from '../ground-strips';
 import { fadeSmoothly } from '../haze';
 import { SYSTEM_ORDER } from '../systems';
-import {
-	CHUNK_LENGTH,
-	FOG_FAR,
-	FOG_NEAR,
-	GROUND_CHUNKS,
-	GROUND_RECYCLE_DISTANCE,
-	SLOPE_ANGLE,
-	createGroundChunk,
-	createLedge,
-	shapeGroundChunk,
-} from '../world';
+import { FOG_FAR, FOG_NEAR, SLOPE_ANGLE, createLedge } from '../world';
 
 import { GameContext, StageContext, useGame, useSystem } from './game-context';
 import { OnSlope } from './on-slope';
@@ -32,7 +23,7 @@ interface GroundPieces {
 	// The flat ledge I start on.
 	ledge: Mesh;
 	// Strips of mountainside that leapfrog each other as I roll.
-	chunks: Mesh[];
+	strips: GroundStrips;
 }
 
 /**
@@ -49,38 +40,21 @@ const Ground: FC = () => {
 			}),
 		);
 		const ledge = withBudget(createLedge(material, 60), 'ground');
-		const chunks = Array.from({ length: GROUND_CHUNKS }, (_value, i) => {
-			const chunk = withBudget(createGroundChunk(material), 'ground');
-			shapeGroundChunk(chunk, -CHUNK_LENGTH / 2 - i * CHUNK_LENGTH);
-			return chunk;
-		});
-		return { ledge, chunks };
+		return { ledge, strips: new GroundStrips(material) };
 	}, []);
 
 	useEffect(
 		() => () => {
 			disposeObject(ground.ledge);
-			for (const chunk of ground.chunks) {
-				disposeObject(chunk);
+			for (const strip of ground.strips.strips) {
+				disposeObject(strip);
 			}
 		},
 		[ground],
 	);
 
 	useSystem(SYSTEM_ORDER.follow, () => {
-		const playerZ = game.player.z;
-		for (const chunk of ground.chunks) {
-			// A loop, not an if, so it keeps up even after a big jump.
-			while (
-				chunk.position.z - CHUNK_LENGTH / 2 >
-				playerZ + GROUND_RECYCLE_DISTANCE
-			) {
-				shapeGroundChunk(
-					chunk,
-					chunk.position.z - CHUNK_LENGTH * GROUND_CHUNKS,
-				);
-			}
-		}
+		ground.strips.update(game.player.z);
 	});
 
 	return (
@@ -88,8 +62,8 @@ const Ground: FC = () => {
 			<primitive object={ground.ledge} />
 			{createPortal(
 				<>
-					{ground.chunks.map((chunk) => (
-						<primitive key={chunk.uuid} object={chunk} />
+					{ground.strips.strips.map((strip) => (
+						<primitive key={strip.uuid} object={strip} />
 					))}
 				</>,
 				game.slope,

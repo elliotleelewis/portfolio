@@ -1241,6 +1241,21 @@ export interface Person {
 	mouths: Partial<Record<Mouth, Mesh[]>>;
 }
 
+// Everyone folded so far. Folding someone takes long enough to drop a frame,
+// and the same people turn up all the way down the mountain.
+const foldedPeople = new WeakMap<PersonSpec, readonly PersonPart[]>();
+
+/**
+ * A person's parts, only folded the first time they're needed.
+ * @param spec - How they look.
+ * @returns Copies of their parts, to move about and free.
+ */
+const copyParts = (spec: PersonSpec): PersonPart[] => {
+	const parts = foldedPeople.get(spec) ?? personParts(spec);
+	foldedPeople.set(spec, parts);
+	return parts.map((part) => ({ ...part, geometry: part.geometry.clone() }));
+};
+
 /**
  * Builds a person, for the game, from how they look.
  * @param spec - How they look.
@@ -1277,7 +1292,7 @@ export const createPerson = (spec: PersonSpec, material: Material): Person => {
 
 	const eyes: Mesh[] = [];
 	const mouths: Partial<Record<Mouth, Mesh[]>> = {};
-	for (const part of personParts(spec)) {
+	for (const part of copyParts(spec)) {
 		const joint = joints.get(part.bone) ?? body;
 		const piece = new Mesh(part.geometry, material);
 		// Into its joint's space (nothing's turned at rest).

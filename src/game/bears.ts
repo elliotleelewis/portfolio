@@ -465,7 +465,9 @@ export class Bears {
 
 	/**
 	 * Compiles the see-through bear shaders up front, so the first bear to
-	 * fade out of the camera's way doesn't stutter.
+	 * fade out of the camera's way doesn't stutter. Has the batch draw a bear
+	 * until the next step too: its shadow has a shader of its own, which only
+	 * drawing builds, as the easter eggs' `prepare` does next.
 	 * @param renderer - The renderer that will draw the bears.
 	 * @param scene - The scene they're in, for its lights and haze.
 	 * @param camera - The camera looking at them.
@@ -485,6 +487,7 @@ export class Bears {
 			material.transparent = false;
 			material.needsUpdate = true;
 		}
+		this._batch.draw([rig]);
 	}
 
 	/**

@@ -104,16 +104,20 @@ export const createSheet = (
  * @param sheet - The sheet, from {@link createSheet}.
  * @param offsetZ - How far down the slope the sheet is.
  * @param colourAt - The ground's colour at a spot.
+ * @param from - The first corner to paint, at the start of a triangle.
+ * @param to - The corner to stop before.
  */
 export const paintFolds = (
 	sheet: BufferGeometry,
 	offsetZ: number,
 	colourAt: (x: number, z: number, into: Color) => Color,
+	from = 0,
+	to = sheet.getAttribute('position').count,
 ): void => {
 	const position = sheet.getAttribute('position');
 	const color = sheet.getAttribute('color');
 	const c = new Color();
-	for (let i = 0; i < position.count; i += 3) {
+	for (let i = from; i < to; i += 3) {
 		const x =
 			(position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) /
 			3;
@@ -129,5 +133,8 @@ export const paintFolds = (
 			color.setXYZ(corner, c.r, c.g, c.b);
 		}
 	}
-	color.needsUpdate = true;
+	// Sent to the graphics card once it's all painted.
+	if (to === position.count) {
+		color.needsUpdate = true;
+	}
 };

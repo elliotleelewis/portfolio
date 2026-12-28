@@ -94,24 +94,55 @@ const mountainsideColour = (x: number, z: number, into: Color): Color => {
 };
 
 /**
- * Re-shapes a ground chunk so it continues the terrain around `centerZ`.
+ * Shapes and colours some of a ground chunk's folds for around `centerZ`,
+ * without showing them yet: {@link finishGroundChunk} does, once they're all
+ * done.
  * @param mesh - The chunk to re-shape.
  * @param centerZ - The chunk's new centre along the slope.
+ * @param from - How far through its folds to start, from 0 to 1.
+ * @param to - How far through its folds to stop.
  */
-export const shapeGroundChunk = (mesh: Mesh, centerZ: number): void => {
-	mesh.position.z = centerZ;
-	const geometry = mesh.geometry;
+export const shapeGroundFolds = (
+	mesh: Mesh,
+	centerZ: number,
+	from: number,
+	to: number,
+): void => {
+	const { geometry } = mesh;
 	const position = geometry.getAttribute('position');
-	for (let i = 0; i < position.count; i++) {
+	const folds = position.count / 3;
+	const [first, last] = [from, to].map((k) => Math.round(folds * k) * 3);
+	for (let i = first; i < last; i++) {
 		position.setY(
 			i,
 			terrainHeight(position.getX(i), position.getZ(i) + centerZ),
 		);
 	}
-	position.needsUpdate = true;
-	paintFolds(geometry, centerZ, mountainsideColour);
+	paintFolds(geometry, centerZ, mountainsideColour, first, last);
+};
+
+/**
+ * Moves a ground chunk to where its folds have been shaped for.
+ * @param mesh - The chunk.
+ * @param centerZ - The chunk's new centre along the slope.
+ */
+export const finishGroundChunk = (mesh: Mesh, centerZ: number): void => {
+	const { geometry } = mesh;
+	mesh.position.z = centerZ;
+	geometry.getAttribute('position').needsUpdate = true;
 	geometry.computeVertexNormals();
 	geometry.computeBoundingSphere();
+};
+
+/**
+ * Re-shapes a ground chunk so it continues the terrain around `centerZ`, all
+ * in one go.
+ * @param mesh - The chunk to re-shape.
+ * @param centerZ - The chunk's new centre along the slope.
+ */
+export const shapeGroundChunk = (mesh: Mesh, centerZ: number): void => {
+	shapeGroundFolds(mesh, centerZ, 0, 1);
+	finishGroundChunk(mesh, centerZ);
 };
 
 /**

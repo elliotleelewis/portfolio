@@ -14,6 +14,7 @@ const atmosphere: Atmosphere = {
 	sky: new Color(1, 1, 1),
 	ground: new Color(0, 0, 0),
 	skyIntensity: 1,
+	fillIntensity: 1,
 	environmentIntensity: 1,
 	lantern: new Color(1, 0.5, 0),
 	lanternIntensity: 0,
@@ -21,8 +22,11 @@ const atmosphere: Atmosphere = {
 };
 
 describe('createSky', () => {
+	// Low, so its glow stays clear of the sky overhead.
+	const sunDirection = new Vector3(20, 0, 15);
+
 	it("is the haze's own colour at the horizon, and clear overhead", () => {
-		const { geometry } = createSky(atmosphere, new Vector3(20, 40, 15));
+		const { geometry } = createSky(atmosphere, sunDirection);
 		const position = geometry.getAttribute('position');
 		const color = geometry.getAttribute('color');
 		const point = new Vector3();
@@ -46,7 +50,7 @@ describe('createSky', () => {
 	});
 
 	it('is all past the farthest mountain, and within sight', () => {
-		const { geometry } = createSky(atmosphere, new Vector3(20, 40, 15));
+		const { geometry } = createSky(atmosphere, sunDirection);
 		const position = geometry.getAttribute('position');
 		const point = new Vector3();
 		for (let i = 0; i < position.count; i++) {

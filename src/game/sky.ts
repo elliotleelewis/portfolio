@@ -24,6 +24,8 @@ const cloudDistance = 960;
 // as a share of straight up.
 const hazeTop = 0.02;
 const clearSky = 0.6;
+// How much of the sun's colour the sky round it catches.
+const sunGlow = 0.55;
 const cloudCount = 13;
 // How big across the sun or moon is, from its middle.
 const sunSize = 42;
@@ -48,9 +50,16 @@ const paint = (geometry: BufferGeometry, color: Color): BufferGeometry => {
  * what fades into the haze fades into the sky, and clear overhead.
  * @param fog - The haze's colour.
  * @param zenith - The sky's colour, overhead.
+ * @param sun - The sun's colour, which the sky round it catches.
+ * @param sunDirection - Which way the sun is.
  * @returns The dome.
  */
-const createDome = (fog: Color, zenith: Color): BufferGeometry => {
+const createDome = (
+	fog: Color,
+	zenith: Color,
+	sun: Color,
+	sunDirection: Vector3,
+): BufferGeometry => {
 	const sphere = new SphereGeometry(skyDistance, 16, 20);
 	const dome = sphere.toNonIndexed();
 	sphere.dispose();
@@ -58,12 +67,21 @@ const createDome = (fog: Color, zenith: Color): BufferGeometry => {
 	dome.deleteAttribute('normal');
 	const position = dome.getAttribute('position');
 	const colours: number[] = [];
+	const point = new Vector3();
+	const towards = sunDirection.clone().normalize();
 	const colour = new Color();
 	for (let i = 0; i < position.count; i++) {
-		const up = position.getY(i) / skyDistance;
+		point.fromBufferAttribute(position, i);
+		const up = point.y / skyDistance;
 		colour
 			.copy(fog)
-			.lerp(zenith, MathUtils.smoothstep(up, hazeTop, clearSky));
+			.lerp(zenith, MathUtils.smoothstep(up, hazeTop, clearSky))
+			.lerp(
+				sun,
+				sunGlow *
+					Math.max(0, towards.dot(point) / skyDistance) ** 5 *
+					MathUtils.smoothstep(up, hazeTop, 0.3),
+			);
 		colours.push(...colour);
 	}
 	return dome.setAttribute('color', new Float32BufferAttribute(colours, 3));
@@ -149,7 +167,7 @@ export const createSky = (
 	sunDirection: Vector3,
 ): Mesh<BufferGeometry, MeshBasicMaterial> => {
 	const parts = [
-		createDome(fog, zenith),
+		createDome(fog, zenith, sun, sunDirection),
 		...createClouds(fog.clone().lerp(sky, 0.35)),
 		paint(hang(oval(sunSize, sunSize), sunDirection), sun),
 	];

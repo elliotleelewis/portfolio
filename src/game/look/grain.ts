@@ -140,6 +140,7 @@ varying vec4 vCrease;`;
 // the chase camera. Then the creases, where the paper's worn pale. Only matte
 // things are paper: the shinier a finish, the less it shows.
 const fragmentPaper = `#include <normal_fragment_maps>
+	float paperRim = 0.35;
 	{
 		#ifdef STANDARD
 			float paper = smoothstep( 0.5, 0.85, roughnessFactor ) * ( 1.0 - metalnessFactor );
@@ -178,8 +179,23 @@ const fragmentPaper = `#include <normal_fragment_maps>
 			// Worn more in some places than others.
 			worn *= paper * smoothstep( 0.3, 0.7, mottle.z * 0.6 + fibre.z * 0.4 );
 			diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.3 + 0.035, worn );
+			paperRim += worn;
 		}
 	}`;
+
+// With the sun behind something, its light creeps round the folds that turn
+// away from me, and comes through thin, worn creases. The sun's always the
+// first light, as it's the one with shadows.
+const fragmentRim = `#include <lights_fragment_end>
+	#if NUM_DIR_LIGHTS > 0
+	{
+		vec3 eye = normalize( vViewPosition );
+		float against = saturate( - dot( eye, directionalLights[ 0 ].direction ) );
+		float turned = pow( 1.0 - saturate( dot( eye, nonPerturbedNormal ) ), 3.0 );
+		float lit = saturate( dot( nonPerturbedNormal, directionalLights[ 0 ].direction ) * 0.5 + 0.5 );
+		reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * RECIPROCAL_PI * against * lit * ( turned * 3.2 + paperRim * 0.5 );
+	}
+	#endif`;
 
 /**
  * Swaps one line of a shader for more. Doing it again changes nothing.
@@ -202,7 +218,7 @@ const shared: { grain?: DataTexture } = {};
 
 /**
  * Makes everything matte in the world out of paper: grain, and creases along
- * its folds (`creaseFolds`). Changes three.js's own standard and Lambert
+ * its folds (`creaseFolds`), edged with light when the sun's behind it. Changes three.js's own standard and Lambert
  * shaders, so it's in every material and takes no extra draw calls. Call it
  * before anything is drawn.
  */
@@ -216,9 +232,13 @@ export const makePaper = (): void => {
 			vertexPlace,
 		);
 		shader.fragmentShader = swap(
-			swap(shader.fragmentShader, '#include <common>', fragmentStart),
-			'#include <normal_fragment_maps>',
-			fragmentPaper,
+			swap(
+				swap(shader.fragmentShader, '#include <common>', fragmentStart),
+				'#include <normal_fragment_maps>',
+				fragmentPaper,
+			),
+			'#include <lights_fragment_end>',
+			fragmentRim,
 		);
 	}
 };

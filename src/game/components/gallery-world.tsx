@@ -1,6 +1,6 @@
 import { createPortal } from '@react-three/fiber';
 import { type FC, useEffect, useMemo } from 'react';
-import type { Object3D, Vector3 } from 'three';
+import { type Object3D, Vector3 } from 'three';
 
 import type { Mirror } from '../direction';
 import { withBudget } from '../draw-budget';
@@ -10,6 +10,10 @@ import { createGalleryGround, createGalleryTrees } from '../gallery-scenery';
 
 import { StageContext } from './game-context';
 import { Surroundings } from './scenery';
+
+// Where the sun (or moon) sits: low and off to one side, on the side the
+// easter eggs are seen from, so it rakes across their paper.
+const sunBeside = new Vector3(30, 24, 18);
 
 interface SceneryProps {
 	// How many easter eggs are in the row.
@@ -70,6 +74,7 @@ export const GalleryWorld: FC<Props> = ({ gallery }) => {
 						reach={14}
 						depth={90}
 						tilt={0}
+						sun={sunBeside}
 						focus={focus}
 						mirror={gallery.mirror}
 					/>

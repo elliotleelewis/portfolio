@@ -37,6 +37,8 @@ export interface Atmosphere {
 	sky: Color;
 	ground: Color;
 	skyIntensity: number;
+	// Soft light from the camera's side, on what the sun's behind.
+	fillIntensity: number;
 	// How much shiny things reflect the sky, and everything is lit by it
 	// from all round (src/game/look/environment.ts).
 	environmentIntensity: number;
@@ -57,19 +59,23 @@ const intensities: Record<
 		Atmosphere,
 		| 'sunIntensity'
 		| 'skyIntensity'
+		| 'fillIntensity'
 		| 'environmentIntensity'
 		| 'lanternIntensity'
 	>
 > = {
 	day: {
-		sunIntensity: 2.2,
+		sunIntensity: 3.6,
 		skyIntensity: 1.1,
+		fillIntensity: 0.8,
 		environmentIntensity: 0.6,
 		lanternIntensity: 0,
 	},
 	night: {
-		sunIntensity: 0.9,
+		sunIntensity: 1.3,
 		skyIntensity: 0.5,
+		// Strong, as the night sky it takes its colour from is so dark.
+		fillIntensity: 5,
 		environmentIntensity: 0.6,
 		lanternIntensity: 22,
 	},
@@ -162,6 +168,7 @@ export const readAtmosphere = (
 export interface Lights {
 	sun: DirectionalLight;
 	sky: HemisphereLight;
+	fill: DirectionalLight;
 	lantern: PointLight;
 }
 
@@ -171,11 +178,12 @@ export interface Lights {
  * @param lights - The lights.
  * @param lights.sun - The sun, or the moon.
  * @param lights.sky - Light from the sky and the ground.
+ * @param lights.fill - Soft light from the camera's side.
  * @param lights.lantern - My lantern.
  * @param atmosphere - The atmosphere.
  */
 export const setLights = (
-	{ sun, sky, lantern }: Lights,
+	{ sun, sky, fill, lantern }: Lights,
 	atmosphere: Atmosphere,
 ): void => {
 	sun.color.copy(atmosphere.sun);
@@ -183,6 +191,8 @@ export const setLights = (
 	sky.color.copy(atmosphere.sky);
 	sky.groundColor.copy(atmosphere.ground);
 	sky.intensity = atmosphere.skyIntensity;
+	fill.color.copy(atmosphere.sky);
+	fill.intensity = atmosphere.fillIntensity;
 	lantern.color.copy(atmosphere.lantern);
 	lantern.intensity = atmosphere.lanternIntensity;
 	// Out altogether by day, so it costs nothing.

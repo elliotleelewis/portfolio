@@ -101,6 +101,7 @@ describe('setLights and setStars', () => {
 		const lights = {
 			sun: new DirectionalLight(),
 			sky: new HemisphereLight(),
+			fill: new DirectionalLight(),
 			lantern: new PointLight(),
 		};
 		const stars = new Points(new BufferGeometry(), new PointsMaterial());

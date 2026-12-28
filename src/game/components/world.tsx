@@ -1,6 +1,6 @@
 import { createPortal } from '@react-three/fiber';
 import { type FC, useEffect, useMemo } from 'react';
-import { type Mesh, MeshLambertMaterial, type Vector3 } from 'three';
+import { type Mesh, MeshLambertMaterial, Vector3 } from 'three';
 
 import { withBudget } from '../draw-budget';
 import { disposeObject } from '../easter-eggs';
@@ -22,6 +22,10 @@ import { GameContext, StageContext, useGame, useSystem } from './game-context';
 import { OnSlope } from './on-slope';
 import { Surroundings } from './scenery';
 import { Trees } from './trees';
+
+// Where the sun (or moon) sits: low, ahead of me and off to one side, so
+// shadows stretch back towards the camera and everything's edged with light.
+const sunAhead = new Vector3(-24, 26, -32);
 
 interface GroundPieces {
 	// The flat ledge I start on.
@@ -117,6 +121,7 @@ export const GameWorld: FC<Props> = ({ game }) => {
 							reach={30}
 							depth={120}
 							tilt={SLOPE_ANGLE}
+							sun={sunAhead}
 							focus={focus}
 							mirror={game.mirror}
 						/>

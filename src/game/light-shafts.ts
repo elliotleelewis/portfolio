@@ -29,7 +29,7 @@ const gaps = 0.4;
 const reach = 11;
 const width = { min: 0.7, max: 1.7 };
 // How bright they are in the middle, over what's behind them.
-const brightness = { day: 0.09, night: 0.06 };
+const brightness = { day: 0.06, night: 0.045 };
 // Closer to the camera than this they fade away, so I never look through
 // one, and further ahead than this the haze hides them.
 const nearest = 5;

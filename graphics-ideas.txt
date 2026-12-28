@@ -184,6 +184,15 @@ src/game/look/grain.ts and creases.ts. It costs two texture reads a pixel, so
 check it on a phone.
 
 
+CINEMATIC LIGHTING (built 2026-12-28)
+-------------------------------------
+
+A low, warm sun ahead of me, with long shadows, edges rimmed with light, a
+soft fill from the camera's side and a glow in the sky. No extra draw calls;
+one more light. Not done: the time of day changing during a run, which would
+mean remaking the sky, haze and environment map as I roll.
+
+
 SUGGESTED ORDER
 ---------------
 

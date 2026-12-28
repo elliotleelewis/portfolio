@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { type BearActor, Bears, MAX_BEARS } from './bears';
 import type { Tree } from './forest';
 import { Player, TURN_END } from './player';
+import { Spring } from './spring';
 import { terrainHeight } from './world';
 
 const dt = 1 / 60;
@@ -35,6 +36,8 @@ const treeAt = (x: number, z: number): Tree<BearActor> => {
 		angularVelocity: 0,
 		velocity: new Vector3(),
 		hitRadius: 1,
+		rock: new Spring(1, 1),
+		rockingFor: 0,
 	};
 };
 

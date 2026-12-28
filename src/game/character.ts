@@ -1,4 +1,4 @@
-import { Group, type Object3D } from 'three';
+import { Group, Object3D } from 'three';
 
 import { withBudget } from './draw-budget';
 import { createHumanoid } from './humanoid';
@@ -11,6 +11,8 @@ import { personMaterial } from './people/person';
  * cartwheeling. Roughly the middle of the body when in a star pose.
  */
 const pivotHeight = 1.05;
+// How high the top of my head is, under my hair.
+const crownHeight = 1.85;
 
 /**
  * Me, rigged to the humanoid skeleton (see `humanoid.ts`), in the frames
@@ -19,6 +21,9 @@ const pivotHeight = 1.05;
 export interface Character {
 	// Positioned on the slope.
 	root: Group;
+	// Lifts me off the ground, and squashes and stretches me from my feet up,
+	// whichever way up I am.
+	squash: Group;
 	// Leans into turns.
 	lean: Group;
 	// Spins around its local x-axis to cartwheel.
@@ -42,6 +47,8 @@ export interface Character {
 	rightShin: Group;
 	// Hands and feet; used to keep the cartwheel on the ground.
 	extremities: Object3D[];
+	// The top of my head, which keeps off the ground too.
+	crown: Object3D;
 	// Brings my model up to date, once I've been posed.
 	keepUp: () => void;
 }
@@ -59,6 +66,9 @@ export const createCharacter = (): Character => {
 	const me = createHumanoid(built.model);
 	// Lowered about my middle, to spin about it.
 	me.body.position.y = -pivotHeight;
+	const crown = new Object3D();
+	crown.position.y = crownHeight - me.chest.position.y - me.head.position.y;
+	me.head.add(crown);
 	const facing = new Group();
 	facing.add(me.body);
 	const roller = new Group();
@@ -66,14 +76,18 @@ export const createCharacter = (): Character => {
 	roller.add(facing);
 	const lean = new Group();
 	lean.add(roller);
+	const squash = new Group();
+	squash.add(lean);
 	const root = withBudget(new Group(), 'me');
-	root.add(lean);
+	root.add(squash);
 	return {
 		...me,
 		root,
+		squash,
 		lean,
 		roller,
 		facing,
 		extremities: me.contacts,
+		crown,
 	};
 };

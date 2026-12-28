@@ -23,6 +23,7 @@ import {
 	createPines,
 	pineTint,
 } from './pines';
+import { Spring } from './spring';
 import { APPEAR_AHEAD, LANE_HALF_WIDTH, terrainHeight } from './world';
 
 // How far behind me a tree goes before it's recycled.
@@ -35,6 +36,13 @@ export const TREE_WINDOW = APPEAR_AHEAD + recycleDistance;
 export const TREE_COUNT = Math.round((TREE_WINDOW + recycleDistance) * 0.67);
 // How long a tree in the camera's way takes to fade out, in seconds.
 const fadeDuration = 0.3;
+// How far over a felled tree ends up, and how much of its fall it bounces
+// back up with, if it's falling faster than the slowest that does.
+const flat = Math.PI / 2 - 0.05;
+const bounce = 0.28;
+const slowestBounce = 2;
+// How long a tree rocks after something goes over near it, in seconds.
+const rockDuration = 2.5;
 
 export interface Tree<Occupant> {
 	// Where it stands, which way it leans and how big it is. Not drawn
@@ -55,6 +63,10 @@ export interface Tree<Occupant> {
 	angularVelocity: number;
 	velocity: Vector3;
 	hitRadius: number;
+	// How it rocks when something goes over near it, about `axis`, and how
+	// much longer it will.
+	rock: Spring;
+	rockingFor: number;
 }
 
 /**
@@ -160,6 +172,8 @@ export class Forest<Occupant> {
 				angularVelocity: 0,
 				velocity: new Vector3(),
 				hitRadius: 1,
+				rock: new Spring(1.6, 0.14),
+				rockingFor: 0,
 			};
 		});
 
@@ -234,6 +248,8 @@ export class Forest<Occupant> {
 		tree.angle = 0;
 		tree.angularVelocity = 0;
 		tree.velocity.set(0, 0, 0);
+		tree.rock.settle();
+		tree.rockingFor = 0;
 		tree.hitRadius = 1 + scale * 0.35;
 		tree.body.scale.setScalar(scale);
 		tree.body.position.set(x, terrainHeight(x, z) - 0.15, z);
@@ -276,6 +292,32 @@ export class Forest<Occupant> {
 		this._ghosts.delete(tree);
 		ghost.removeFromParent();
 		this._spareGhosts.push(ghost);
+	}
+
+	/**
+	 * Moves a rocking tree on.
+	 * @param tree - The tree.
+	 * @param dt - Seconds since the last step.
+	 */
+	private sway(tree: Tree<Occupant>, dt: number): void {
+		tree.rockingFor -= dt;
+		if (tree.rockingFor <= 0) {
+			tree.rock.settle();
+		} else {
+			tree.rock.update(dt);
+		}
+		this.tilt(tree, tree.rock.value);
+	}
+
+	/**
+	 * Tips a tree over about its axis.
+	 * @param tree - The tree.
+	 * @param angle - How far, in radians.
+	 */
+	private tilt(tree: Tree<Occupant>, angle: number): void {
+		this._q.setFromAxisAngle(tree.axis, angle);
+		this._q2.setFromAxisAngle(this._up, tree.yaw);
+		tree.body.quaternion.multiplyQuaternions(this._q, this._q2);
 	}
 
 	/**
@@ -363,6 +405,33 @@ export class Forest<Occupant> {
 	}
 
 	/**
+	 * Rocks the trees standing round something that's just gone over, the
+	 * nearest the most. One with a bear up it stays still, so the bear does.
+	 * @param from - Where it was, in the slope's space.
+	 * @param reach - How far off trees feel it.
+	 * @param strength - How hard it rocks the nearest.
+	 */
+	public rock(from: Vector3, reach: number, strength: number): void {
+		for (const tree of this.trees) {
+			const dx = tree.body.position.x - from.x;
+			const dz = tree.body.position.z - from.z;
+			const distance = Math.hypot(dx, dz);
+			if (
+				distance === 0 ||
+				distance > reach ||
+				tree.occupant ||
+				tree.state !== 'standing'
+			) {
+				continue;
+			}
+			// Over away from it.
+			tree.axis.set(dz / distance, 0, -dx / distance);
+			tree.rock.knock(strength * (1 - distance / reach));
+			tree.rockingFor = rockDuration;
+		}
+	}
+
+	/**
 	 * Moves the trees on: recycling ones I've passed, fading ones in the
 	 * camera's way, and toppling the ones I've hit.
 	 * @param dt - Seconds since the last step.
@@ -393,14 +462,21 @@ export class Forest<Occupant> {
 				}
 			}
 			if (tree.state !== 'falling') {
+				if (tree.rockingFor > 0) {
+					this.sway(tree, dt);
+				}
 				continue;
 			}
 			// Topple over while being flung down the slope.
-			tree.angle = Math.min(
-				Math.PI / 2 - 0.05,
-				tree.angle + tree.angularVelocity * dt,
-			);
 			tree.angularVelocity += 7 * dt;
+			tree.angle += tree.angularVelocity * dt;
+			if (tree.angle >= flat) {
+				tree.angle = flat;
+				tree.angularVelocity =
+					tree.angularVelocity > slowestBounce
+						? -tree.angularVelocity * bounce
+						: 0;
+			}
 			tree.velocity.y -= 22 * dt;
 			p.addScaledVector(tree.velocity, dt);
 			const ground = terrainHeight(p.x, p.z) - 0.15;
@@ -409,9 +485,7 @@ export class Forest<Occupant> {
 				tree.velocity.y = 0;
 				tree.velocity.multiplyScalar(Math.exp(-4 * dt));
 			}
-			this._q.setFromAxisAngle(tree.axis, tree.angle);
-			this._q2.setFromAxisAngle(this._up, tree.yaw);
-			tree.body.quaternion.multiplyQuaternions(this._q, this._q2);
+			this.tilt(tree, tree.angle);
 		}
 		this.draw();
 	}

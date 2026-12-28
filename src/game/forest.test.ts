@@ -104,6 +104,35 @@ describe('Forest', () => {
 		expect(forest.hits(player)).not.toContain(tree);
 	});
 
+	it('rocks the trees round one that goes over, which then settle', () => {
+		const forest = new Forest<string>(hooks());
+		forest.plant();
+		const [near, far, climbed] = standing(forest);
+		near.body.position.set(3, 0, -60);
+		far.body.position.set(20, 0, -60);
+		climbed.body.position.set(-3, 0, -60);
+		climbed.occupant = 'a bear';
+		const upright = [near, far, climbed].map(({ body }) =>
+			body.quaternion.clone(),
+		);
+		const tilts = (): number[] =>
+			[near, far, climbed].map(({ body }, i) =>
+				body.quaternion.angleTo(upright[i]),
+			);
+		forest.rock(new Vector3(0, 0, -60), 6, 2);
+		for (let i = 0; i < 8; i++) {
+			forest.update(1 / 60, -60);
+		}
+		const [nearTilt, farTilt, climbedTilt] = tilts();
+		expect(nearTilt).toBeGreaterThan(0.03);
+		expect(farTilt).toBeCloseTo(0);
+		expect(climbedTilt).toBeCloseTo(0);
+		for (let i = 0; i < 180; i++) {
+			forest.update(1 / 60, -60);
+		}
+		expect(tilts()[0]).toBeCloseTo(0);
+	});
+
 	it('draws every tree of each kind in one go', () => {
 		const forest = new Forest<string>(hooks());
 		forest.plant();

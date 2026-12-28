@@ -31,6 +31,7 @@ import { LightShafts, SHAFT_CAPACITY } from './light-shafts';
 import { Motes } from './motes';
 import { Player } from './player';
 import { createSky } from './sky';
+import { Spring } from './spring';
 import { isBlockingChaseView } from './view';
 import {
 	CHUNK_LENGTH,
@@ -213,6 +214,8 @@ const allTheBears = (): Bears => {
 			angularVelocity: 0,
 			velocity: new Vector3(),
 			hitRadius: 1,
+			rock: new Spring(1, 1),
+			rockingFor: 0,
 		};
 		bears.climb(tree);
 	}

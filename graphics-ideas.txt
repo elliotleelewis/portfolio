@@ -193,6 +193,17 @@ one more light. Not done: the time of day changing during a run, which would
 mean remaking the sky, haze and environment map as I roll.
 
 
+ANIMATION AND IMPACT (built 2026-12-28)
+---------------------------------------
+
+I squash, hop and flail as I hit things, my elbows and knees bend as they
+take my weight, and a bear throws me up before I flop (tumble.ts). Time's
+held for a moment on a smash or a bear (hit-stop.ts), felled trees bounce,
+trees nearby rock, and the camera sees wider with speed, tips into turns and
+shakes by turning. No extra draw calls. All for show: what I hit, and so the
+score, is as it was. Reduced motion turns off the camera's part.
+
+
 SUGGESTED ORDER
 ---------------
 

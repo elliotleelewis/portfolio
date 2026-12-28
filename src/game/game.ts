@@ -21,6 +21,7 @@ import { type Forest, type ForestHooks, TREE_COUNT, type Tree } from './forest';
 import { GameAudio } from './game-audio';
 import { gradeColours } from './grade';
 import { fadeIntoHaze } from './haze';
+import { HitStop } from './hit-stop';
 import { makePaper } from './look/grain';
 import {
 	LOOK_START,
@@ -78,6 +79,18 @@ const contactReach = 110;
 const myContact = 0.75;
 // Room for the dark under me and the easter eggs.
 const contactSpare = 8;
+// How far off trees rock as one goes over, or an easter egg goes up, and how
+// hard.
+const treeRock = { reach: 6, strength: 1.8 };
+const smashRock = { reach: 30, strength: 3 };
+// How fast hitting a tree, or an easter egg, sends me up.
+const treeHop = 2.4;
+const smashHop = 6;
+// The softest landing that throws up turf.
+const thud = 3;
+// How long time's held as an easter egg goes up, and as a bear gets me.
+const smashHold = 0.14;
+const caughtHold = 0.22;
 // How long after being caught before the game-over screen shows.
 const gameOverDelay = 1.6;
 // How much faster I finish looking around once released from the start, so
@@ -98,6 +111,7 @@ export class Game implements StageScene {
 	private readonly _player: Player;
 	private _forest: Forest<BearActor> | undefined;
 	private readonly _effects = new Effects();
+	private readonly _hitStop = new HitStop();
 	// Under every tree, bear and easter egg, and me.
 	private readonly _contact = new ContactShadows(
 		TREE_COUNT + MAX_BEARS + contactSpare,
@@ -175,6 +189,9 @@ export class Game implements StageScene {
 				this._callbacks.onDistance(this._player.distance);
 				this.checkHits();
 			},
+			onLand: (impact) => {
+				this.land(impact);
+			},
 		});
 		this._trail = new EasterEggTrail(this._player, {
 			canSmash: () =>
@@ -215,7 +232,7 @@ export class Game implements StageScene {
 			this._camera.update(
 				dt,
 				this._time,
-				this._player.position,
+				this._player,
 				this._caughtAt !== undefined,
 			);
 		});
@@ -265,7 +282,11 @@ export class Game implements StageScene {
 			controls,
 			this._caughtAt !== undefined,
 		);
-		if (this._player.isRolling && this._caughtAt === undefined) {
+		if (
+			this._player.isRolling &&
+			this._player.height === 0 &&
+			this._caughtAt === undefined
+		) {
 			this._effects.kickUp(this._player.position, this._player.speed, dt);
 		}
 	}
@@ -276,10 +297,32 @@ export class Game implements StageScene {
 	private darkenGround(): void {
 		const { x, z } = this._player.position;
 		this._contact.clear();
-		this._contact.add(x, z, myContact);
+		// Fainter, by getting smaller, the higher I've hopped.
+		this._contact.add(x, z, myContact / (1 + this._player.height));
 		this._bears.ground(this._contact);
 		this._trail.ground(this._contact);
 		this._forest?.ground(this._contact, z - contactReach);
+	}
+
+	/**
+	 * Comes down from a hop, throwing up turf and jolting the camera if it's a
+	 * hard one.
+	 * @param impact - How hard, in metres a second.
+	 */
+	private land(impact: number): void {
+		if (impact < thud) {
+			return;
+		}
+		this._camera.shake(impact * 0.04, 0.35);
+		this._effects.burst({
+			origin: this._player.position,
+			count: Math.round(impact * 2),
+			lift: [0, 0.1],
+			spread: { x: 6, z: 6 },
+			upward: [1.5, 4.5],
+			drift: { x: 0, z: -this._player.speed * 0.4 },
+			size: 0.6,
+		});
 	}
 
 	private checkHits(): void {
@@ -313,6 +356,8 @@ export class Game implements StageScene {
 			)
 			.normalize();
 		forest.fell(tree, direction, this._player.speed);
+		forest.rock(tree.body.position, treeRock.reach, treeRock.strength);
+		this._player.knock(treeHop, side);
 
 		this._combo = nextCombo(this._combo, this._time - this._lastHit);
 		this._lastHit = this._time;
@@ -373,6 +418,10 @@ export class Game implements StageScene {
 			upward: [4, 12],
 			drift: { x: 0, z: -this._player.speed * 0.3 },
 		});
+		this._player.knock(smashHop);
+		this._forest?.rock(centre, smashRock.reach, smashRock.strength);
+		this._hitStop.hold(smashHold);
+		this._camera.punch(90);
 		this._camera.shake(0.6);
 		this._callbacks.onEasterEgg(placed.egg.id);
 	}
@@ -405,8 +454,33 @@ export class Game implements StageScene {
 		// The bear stands on the far side of me from the camera, so we're both
 		// in shot.
 		this._bears.maul(bear, this._v.copy(this._camera.offset).negate());
+		this._hitStop.hold(caughtHold);
 		this._camera.shake(0.5);
 		this._audio?.caught();
+	}
+
+	/**
+	 * Moves the game on, by its own time.
+	 * @param dt - Seconds since the last step.
+	 */
+	private move(dt: number): void {
+		this._isHurrying &&= this._time < STAR_START;
+		this._time += this._isHurrying ? dt * hurry : dt;
+		// Held at the start: keep looking around, rather than strike the pose.
+		if (this._isHeld && this._time >= STAR_START) {
+			this._time -= STAR_START - LOOK_START;
+		}
+		this.systems.run(dt);
+
+		if (
+			this._caughtAt === undefined ||
+			this._isGameOverReported ||
+			this._time - this._caughtAt <= gameOverDelay
+		) {
+			return;
+		}
+		this._isGameOverReported = true;
+		this._callbacks.onGameOver(this._score, this._player.distance);
 	}
 
 	public get scene(): Scene {
@@ -458,14 +532,15 @@ export class Game implements StageScene {
 	}
 
 	/**
-	 * Runs the game forward without waiting for real time. Lets tests skip
+	 * Runs the game forward without waiting for real time, or being held on a
+	 * hit. Lets tests skip
 	 * the intro or play out a crash quickly.
 	 * @param seconds - How much game time to simulate.
 	 */
 	public advance(seconds: number): void {
 		const steps = Math.ceil(seconds * 60);
 		for (let i = 0; i < steps; i++) {
-			this.step(1 / 60);
+			this.move(1 / 60);
 		}
 	}
 
@@ -549,27 +624,11 @@ export class Game implements StageScene {
 	}
 
 	/**
-	 * Moves the game on.
+	 * Moves the game on, held for a moment on a big hit.
 	 * @param dt - Seconds since the last step.
 	 */
 	public step(dt: number): void {
-		this._isHurrying &&= this._time < STAR_START;
-		this._time += this._isHurrying ? dt * hurry : dt;
-		// Held at the start: keep looking around, rather than strike the pose.
-		if (this._isHeld && this._time >= STAR_START) {
-			this._time -= STAR_START - LOOK_START;
-		}
-		this.systems.run(dt);
-
-		if (
-			this._caughtAt === undefined ||
-			this._isGameOverReported ||
-			this._time - this._caughtAt <= gameOverDelay
-		) {
-			return;
-		}
-		this._isGameOverReported = true;
-		this._callbacks.onGameOver(this._score, this._player.distance);
+		this.move(this._hitStop.pass(dt));
 	}
 
 	public dispose(): void {

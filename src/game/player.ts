@@ -3,6 +3,7 @@ import { MathUtils, type Object3D, Vector3 } from 'three';
 import { type Character, createCharacter } from './character';
 import { damp } from './easing';
 import { disposeObject } from './easter-eggs';
+import { Tumble } from './tumble';
 import { LANE_HALF_WIDTH, terrainHeight } from './world';
 
 // Intro timeline, in seconds. I look around from LOOK_START to STAR_START,
@@ -14,6 +15,14 @@ export const STAR_START = 5;
 export const STAR_END = 5.8;
 // When I've turned side-on and start to roll.
 export const TURN_END = 6.5;
+
+// How much longer I get, flat out.
+const speedStretch = 0.08;
+// How fast a bear sends me up, in metres a second.
+const caughtHop = 6;
+// The least a landing after being caught throws me on: to the next time I'm
+// upright that's at least this far round, in radians.
+const leastTurn = Math.PI * 0.9;
 
 // How far my lowest hand or foot sits above the ground.
 const contactOffset = 0.05;
@@ -56,6 +65,8 @@ export interface PlayerHooks {
 	onRolling: () => void;
 	// I've rolled on a step.
 	onMove: () => void;
+	// I've come down from a hop, this hard (in metres a second).
+	onLand?: (impact: number) => void;
 }
 
 /**
@@ -65,6 +76,8 @@ export interface PlayerHooks {
 export class Player {
 	private readonly _hooks: PlayerHooks;
 	private readonly _character: Character = createCharacter();
+	private readonly _tumble = new Tumble();
+	private readonly _heights = [0, 0, 0, 0];
 	private readonly _v = new Vector3();
 	private _speed = 0;
 	private _lateral = 0;
@@ -72,6 +85,8 @@ export class Player {
 	private _isRolling = false;
 	// How far I've flopped, once caught, from 0 to 1.
 	private _flop = 0;
+	// How far round I end up, once caught.
+	private _rest: number | undefined;
 
 	public constructor(hooks: PlayerHooks) {
 		this._hooks = hooks;
@@ -105,12 +120,40 @@ export class Player {
 		// of my hands and feet.
 		c.roller.rotation.x -= (this._speed / 1.2) * dt;
 		c.lean.rotation.z = -this._lateral * 0.03;
-		c.root.rotation.y = -Math.atan2(this._lateral, this._speed) * 0.8;
+		c.root.rotation.y =
+			-Math.atan2(this._lateral, this._speed) * 0.8 + this._tumble.twist;
+		this.flex();
 
 		this._hooks.onMove();
 	}
 
-	// Caught: skid to a stop and flop onto my back.
+	// Gives as I roll: whatever's on the ground bends under my weight, and a
+	// knock flings my arms, legs and head about.
+	private flex(): void {
+		const c = this._character;
+		const { flail, weights, isWincing } = this._tumble;
+		const [leftHand, rightHand, leftFoot, rightFoot] = weights;
+		c.leftForearm.rotation.x = -0.12 - 0.4 * leftHand;
+		c.rightForearm.rotation.x = -0.12 - 0.4 * rightHand;
+		c.leftLeg.rotation.x = -0.35 * leftFoot;
+		c.rightLeg.rotation.x = -0.35 * rightFoot;
+		c.leftShin.rotation.x = 0.1 + 0.8 * leftFoot;
+		c.rightShin.rotation.x = 0.1 + 0.8 * rightFoot;
+		// Not quite alike, or I'd look like a star on a stick.
+		c.leftArm.rotation.z += flail * 0.7;
+		c.rightArm.rotation.z += flail;
+		c.leftLeg.rotation.z -= flail * 0.8;
+		c.rightLeg.rotation.z -= flail * 0.5;
+		c.chest.rotation.x = flail * 0.5;
+		c.head.rotation.x = 0.12 - flail * 0.6;
+		if (isWincing) {
+			for (const eye of c.eyes) {
+				eye.scale.y = 0.15;
+			}
+		}
+	}
+
+	// Caught: thrown up, tumbling, to skid to a stop and flop onto my back.
 	private crash(dt: number): void {
 		const c = this._character;
 		this._speed = MathUtils.lerp(this._speed, 0, damp(3, dt));
@@ -120,11 +163,16 @@ export class Player {
 		root.z -= this._speed * dt;
 		root.y = terrainHeight(root.x, root.z);
 
-		const fullTurn = Math.PI * 2;
-		const upright = Math.round(c.roller.rotation.x / fullTurn) * fullTurn;
+		if (this._rest === undefined) {
+			const fullTurn = Math.PI * 2;
+			this._rest =
+				Math.floor((c.roller.rotation.x - leastTurn) / fullTurn) *
+				fullTurn;
+			this._tumble.hit(caughtHop);
+		}
 		c.roller.rotation.x = MathUtils.lerp(
 			c.roller.rotation.x,
-			upright,
+			this._rest,
 			damp(4, dt),
 		);
 		c.lean.rotation.z = MathUtils.lerp(
@@ -142,8 +190,53 @@ export class Player {
 		c.chest.rotation.x = 0.25 * this._flop;
 		c.leftForearm.rotation.x = -0.9 * this._flop;
 		c.rightForearm.rotation.x = c.leftForearm.rotation.x;
+		// Knees up, feet on the ground.
+		c.leftLeg.rotation.x = -0.4 * this._flop;
+		c.rightLeg.rotation.x = c.leftLeg.rotation.x;
 		c.leftShin.rotation.x = 0.6 * this._flop;
 		c.rightShin.rotation.x = c.leftShin.rotation.x;
+	}
+
+	/**
+	 * Where part of me is, from where I'm standing.
+	 * @param part - The part.
+	 * @returns Where, until the next time it's asked.
+	 */
+	private within(part: Object3D): Vector3 {
+		return this._character.root.worldToLocal(
+			part.getWorldPosition(this._v),
+		);
+	}
+
+	/**
+	 * Puts me on the ground, squashed or stretched, by my lowest hand or foot.
+	 * @param dt - Seconds since the last step.
+	 */
+	private land(dt: number): void {
+		const c = this._character;
+		const { stretch } = this._tumble;
+		// Drawn out along the way I'm going, the faster I go, and always about
+		// as much of me as ever.
+		const tall = 1 + stretch;
+		const wide = 1 / Math.sqrt(tall);
+		const long =
+			1 + speedStretch * MathUtils.smoothstep(this._speed, 10, 38);
+		c.squash.scale.set(wide, tall, wide * long);
+		c.squash.position.set(0, 0, 0);
+		c.root.updateMatrixWorld(true);
+		for (const [i, extremity] of c.extremities.entries()) {
+			this._heights[i] = this.within(extremity).y;
+		}
+		const lowest = Math.min(...this._heights, this.within(c.crown).y);
+		c.squash.position.y =
+			contactOffset +
+			Math.abs(c.lean.rotation.z) * 0.08 +
+			this._tumble.height -
+			lowest;
+		// Falling over, I go down about my middle, not my feet, so I'm still
+		// where the camera's looking.
+		c.squash.position.x = -this._flop * this.within(c.roller).x;
+		this._tumble.bear(this._heights, dt);
 	}
 
 	// My rig, to add to the slope.
@@ -171,8 +264,24 @@ export class Player {
 		return this._distance;
 	}
 
+	// How far I've hopped off the ground: only for show, as I still hit what's
+	// under me.
+	public get height(): number {
+		return this._tumble.height;
+	}
+
 	public get isRolling(): boolean {
 		return this._isRolling;
+	}
+
+	/**
+	 * Knocks me as I hit something, so I squash, hop and flail. It doesn't
+	 * slow me or turn me aside.
+	 * @param hop - How fast it sends me up, in metres a second.
+	 * @param side - Which side it's on: 1 (right), -1 (left) or 0 (dead ahead).
+	 */
+	public knock(hop: number, side = 0): void {
+		this._tumble.hit(hop, side);
 	}
 
 	/**
@@ -232,17 +341,11 @@ export class Player {
 			}
 		}
 
-		// Keep the lowest hand or foot touching the ground.
-		c.roller.position.y = 0;
-		c.root.updateMatrixWorld(true);
-		let lowest = Infinity;
-		for (const extremity of c.extremities) {
-			extremity.getWorldPosition(this._v);
-			c.root.worldToLocal(this._v);
-			lowest = Math.min(lowest, this._v.y);
+		const impact = this._tumble.update(dt);
+		this.land(dt);
+		if (impact > 0) {
+			this._hooks.onLand?.(impact);
 		}
-		c.roller.position.y =
-			contactOffset + Math.abs(c.lean.rotation.z) * 0.08 - lowest;
 		c.keepUp();
 	}
 

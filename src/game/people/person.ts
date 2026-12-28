@@ -5,7 +5,7 @@ import {
 	type Material,
 	Mesh,
 	Object3D,
-	type Vector3,
+	Vector3,
 } from 'three';
 
 import {
@@ -217,6 +217,110 @@ const split = -0.03;
 const head = at(0, 0, 1.52);
 const headSize = 0.26;
 const face = near(head, 0, -0.236, 0);
+const headSquash = [0.92, 0.9, 1] as const;
+
+/**
+ * Where hair starts on a head, and how thick it is.
+ */
+interface Haircut {
+	// How high its edge is above the middle of the head: at the forehead, over
+	// the ears and at the nape.
+	edge: readonly [front: number, side: number, nape: number];
+	// How far it stands off the head, as a share of the head's size: at the
+	// edge, and everywhere else.
+	rim: number;
+	thick: number;
+}
+
+const haircuts: Record<PersonSpec['hair']['style'], Haircut> = {
+	spiky: { edge: [0.13, 0.08, -0.06], rim: 0.025, thick: 0.06 },
+	crop: { edge: [0.13, 0.05, -0.08], rim: 0.025, thick: 0.07 },
+	short: { edge: [0.13, 0.05, -0.08], rim: 0.025, thick: 0.07 },
+	fade: { edge: [0.13, 0.02, -0.08], rim: 0.015, thick: 0.03 },
+	slicked: { edge: [0.13, 0.02, -0.24], rim: 0.03, thick: 0.08 },
+	wavy: { edge: [0.13, 0.02, -0.12], rim: 0.03, thick: 0.08 },
+	long: { edge: [0.13, 0.02, -0.14], rim: 0.03, thick: 0.08 },
+};
+// The longer hair on top of a fade.
+const fadeTop: Haircut = { edge: [0.13, 0.13, 0.13], rim: 0.06, thick: 0.13 };
+// Under a hat, hair's pressed flat.
+const pressed = 0.02;
+
+/**
+ * Names a corner by where it is, to find it again in another shape.
+ * @param v - The corner.
+ * @returns Its name.
+ */
+const cornerKey = (v: Vector3): string =>
+	[v.x, v.y, v.z].map((n) => n.toFixed(4)).join(',');
+
+/**
+ * A shape's corners.
+ * @param shape - The shape.
+ * @returns Where each is.
+ */
+const cornersOf = (shape: BufferGeometry): Vector3[] => {
+	const position = shape.getAttribute('position');
+	return Array.from({ length: position.count }, (_value, i) =>
+		new Vector3().fromBufferAttribute(position, i),
+	);
+};
+
+/**
+ * Hair hugging the head: the head's own folds, from the hairline up, lifted
+ * straight off it. Any other shape's flat faces would dip inside the head's
+ * somewhere, and the scalp show through.
+ * @param cut - Where it starts, and how thick it is.
+ * @param cut.edge - How high its edge is.
+ * @param cut.rim - How far its edge stands off the head.
+ * @param cut.thick - How far the rest of it does.
+ * @returns The shape.
+ */
+const scalp = ({ edge, rim, thick }: Haircut): BufferGeometry => {
+	const [front, side, nape] = edge;
+	const depth = headSize * headSquash[1];
+	const isHair = (c: Vector3): boolean => {
+		const forward = (c.z - head.z) / depth;
+		const end = forward > 0 ? front : nape;
+		return c.y - head.y > side + (end - side) * Math.abs(forward);
+	};
+	const shell = (): BufferGeometry => ball(head, headSize, headSquash, 1);
+	// Its edge is wherever it meets a fold that's left bare.
+	const bare = keep(shell(), (c) => !isHair(c));
+	const edges = new Set(cornersOf(bare).map((v) => cornerKey(v)));
+	bare.dispose();
+	const hair = keep(shell(), isHair);
+	const position = hair.getAttribute('position');
+	for (const [i, v] of cornersOf(hair).entries()) {
+		const lift = 1 + (edges.has(cornerKey(v)) ? rim : thick);
+		v.sub(head).multiplyScalar(lift).add(head);
+		position.setXYZ(i, v.x, v.y, v.z);
+	}
+	return hair;
+};
+
+/**
+ * A spot on top of the head.
+ * @param across - How far to the left of its middle.
+ * @param back - How far behind its middle.
+ * @param lift - How far off the head, as a share of its size.
+ * @returns The spot.
+ */
+const onTop = (across: number, back: number, lift: number): Vector3 => {
+	const x = across / (headSize * headSquash[0]);
+	const y = back / (headSize * headSquash[1]);
+	const up = headSize * Math.sqrt(Math.max(0, 1 - x * x - y * y));
+	return near(head, across, back, up * (1 + lift));
+};
+
+/**
+ * Whether a fold of the head is where a beard grows: the jaw, in front of
+ * the ears.
+ * @param centre - The middle of the fold.
+ * @returns True if it is.
+ */
+const isJaw = (centre: Vector3): boolean =>
+	centre.y < head.y - 0.035 && centre.z > head.z;
 
 /**
  * A grin's outline, its corners up.
@@ -642,17 +746,35 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 	}
 
 	// The head: a big, faceted ball.
-	add('Head', ball(head, headSize, [0.92, 0.9, 1], 1), spec.skin, {
-		shade: 0.05,
-	});
+	const skull = ball(head, headSize, headSquash, 1);
+	if (spec.stubble) {
+		// Stubble's the jaw's own folds, a shade darker: nothing's stuck on.
+		add(
+			'Head',
+			keep(skull.clone(), (c) => !isJaw(c)),
+			spec.skin,
+			{ shade: 0.05 },
+		);
+		add('Head', keep(skull, isJaw), spec.stubble, { shade: 0.05 });
+	} else {
+		add('Head', skull, spec.skin, { shade: 0.05 });
+	}
 
-	// Hair.
+	// Hair, close to the head, then whatever stands off it.
+	const isUnderHat = Boolean(spec.beanie ?? spec.cap ?? spec.trucker);
+	const cut = haircuts[spec.hair.style];
+	const isDarkerUnder = ['spiky', 'fade', 'slicked', 'wavy'].includes(
+		spec.hair.style,
+	);
+	add(
+		'Head',
+		scalp(isUnderHat ? { ...cut, rim: pressed, thick: pressed } : cut),
+		isDarkerUnder ? spec.hair.under : spec.hair.colour,
+		{ shade: 0.08 },
+	);
 	switch (spec.hair.style) {
 		case 'spiky': {
-			// A folded cap, darker underneath, and tousled spikes, swept up and
-			// forward at the front.
-			const cap = near(head, 0, 0.05, 0.1);
-			add('Head', ball(cap, 0.25, [0.96, 0.96, 0.72]), spec.hair.under);
+			// Tousled spikes, swept up and forward at the front.
 			for (let k = 0; k < 26; k++) {
 				const t = (2 * Math.PI * k) / 26 + (random() - 0.5) * 0.2;
 				const ring = [0.18, 0.12, 0.06][k % 3] ?? 0.1;
@@ -678,22 +800,8 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 			break;
 		}
 		case 'fade': {
-			// Faded at the sides: a cap in the fade's colour, the top longer
-			// and darker, in tufts.
-			// Low, so the top shows above it.
-			const cap = near(head, 0, 0.03, 0.04);
-			add(
-				'Head',
-				ball(cap, 0.27, [0.97, 0.97, 0.78], 1),
-				spec.hair.under,
-				{ shade: 0.05 },
-			);
-			add(
-				'Head',
-				ball(near(head, 0, 0.01, 0.19), 0.23, [0.95, 0.98, 0.45], 1),
-				spec.hair.colour,
-				{ shade: 0.08 },
-			);
+			// Faded at the sides, the top longer and darker, in tufts.
+			add('Head', scalp(fadeTop), spec.hair.colour, { shade: 0.08 });
 			for (const [x, back] of [
 				[-0.08, -0.1],
 				[0, -0.13],
@@ -701,7 +809,7 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 				[-0.04, 0.02],
 				[0.05, 0.03],
 			]) {
-				const base = near(head, x, back, 0.27);
+				const base = onTop(x, back, 0.08);
 				add(
 					'Head',
 					spike(base, at(x, -0.3, 1), 0.04, 0.06),
@@ -713,47 +821,27 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 			}
 			break;
 		}
-		case 'crop':
-		case 'short': {
-			// Cropped close: a cap hugging the head, and for a crop, a short
-			// spiky fringe, pushed up at the front.
-			const cap = near(head, 0, 0.03, 0.08);
-			// Folded finely: it's close enough to the head for a coarse
-			// ball's flat faces to dip inside it.
-			add(
-				'Head',
-				ball(cap, 0.266, [0.97, 0.97, 0.75], 1),
-				spec.hair.colour,
-				{
-					shade: 0.08,
-				},
-			);
-			if (spec.hair.style === 'crop') {
-				for (let k = -3; k <= 3; k++) {
-					const base = near(
-						head,
-						k * 0.038,
-						-0.165 + Math.abs(k) * 0.012,
-						0.17,
-					);
-					const lean = at(k * 0.1, -0.9, 0.7);
-					add(
-						'Head',
-						spike(base, lean, 0.03, 0.075),
-						spec.hair.colour,
-						{
-							shade: 0.1,
-						},
-					);
-				}
+		case 'crop': {
+			// A short, spiky fringe, pushed up at the front.
+			for (let k = -3; k <= 3; k++) {
+				const base = onTop(
+					k * 0.038,
+					-0.165 + Math.abs(k) * 0.012,
+					0.02,
+				);
+				const lean = at(k * 0.1, -0.9, 0.7);
+				add('Head', spike(base, lean, 0.03, 0.075), spec.hair.colour, {
+					shade: 0.1,
+				});
 			}
 			break;
 		}
+		case 'short': {
+			break;
+		}
 		case 'slicked': {
-			// Slicked back: a cap swept off the forehead, long at the back down
-			// to the collar and over the ears, with combed ridges along the top.
-			const cap = near(head, 0, 0.05, 0.07);
-			add('Head', ball(cap, 0.272, [0.99, 1, 0.82]), spec.hair.under);
+			// Slicked back off the forehead, long at the back down to the collar
+			// and over the ears, with combed ridges along the top.
 			add(
 				'Head',
 				prism(
@@ -766,16 +854,22 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 				spec.hair.under,
 			);
 			for (const x of [-0.13, -0.045, 0.045, 0.13]) {
+				// Up over the crown, and down behind it.
+				const [from, over, to] = [
+					onTop(x, -0.14, 0.03),
+					onTop(x * 1.1, 0.02, 0.06),
+					onTop(x * 1.15, 0.17, 0.06),
+				];
+				const twist = random();
 				add(
 					'Head',
-					prism(
-						near(head, x, -0.13, 0.185),
-						near(head, x * 1.15, 0.2, 0.17),
-						0.035,
-						0.02,
-						4,
-						random(),
-					),
+					prism(from, over, 0.026, 0.036, 4, twist),
+					spec.hair.colour,
+					{ shade: 0.1 },
+				);
+				add(
+					'Head',
+					prism(over, to, 0.036, 0.02, 4, twist),
 					spec.hair.colour,
 					{ shade: 0.1 },
 				);
@@ -797,15 +891,8 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 			break;
 		}
 		case 'long': {
-			// Long and wavy, from a centre parting: a cap, a fall down the
-			// back to the shoulders, and strands either side of the face.
-			const cap = near(head, 0, 0.03, 0.06);
-			add(
-				'Head',
-				ball(cap, 0.272, [0.98, 0.98, 0.84], 1),
-				spec.hair.colour,
-				{ shade: 0.08 },
-			);
+			// Long and wavy: a fall down the back to the shoulders, and strands
+			// either side of the face.
 			add(
 				'Head',
 				prism(
@@ -842,11 +929,8 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 			break;
 		}
 		case 'wavy': {
-			// Wavy: a cap that shows round the sides and back of the head, below
-			// a beanie if there is one, and locks curling out from it at the
-			// temples, over the ears and at the nape, clear of the face.
-			const cap = near(head, 0, 0.04, 0.04);
-			add('Head', ball(cap, 0.272, [0.98, 0.98, 0.84]), spec.hair.under);
+			// Wavy: locks curling out at the temples, over the ears and at the
+			// nape, clear of the face, below a beanie if there is one.
 			const locks: [number, number, number, number, number, number][] = [
 				// where it grows (across, back, up), then where it falls to
 				[0.2, -0.09, 0.1, 0.035, -0.04, -0.09],
@@ -1062,28 +1146,10 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 			flat,
 		);
 	}
-	if (spec.stubble) {
-		// Stubble: a darker jaw, cut from paper, round the mouth.
-		const jaw = band(0.13, 0.04, (u) => -0.5 * u * u * 0.08);
-		add(
-			'Head',
-			cutOut(jaw, near(face, 0, 0, -0.09), -0.004),
-			spec.stubble,
-			flat,
-		);
-	}
 	if (spec.beard) {
 		// A full beard: the lower front of a shell round the head.
-		const shell = ball(head, headSize * 1.06, [0.92, 0.9, 1], 1);
-		add(
-			'Head',
-			keep(
-				shell,
-				(centre) => centre.y < head.y - 0.035 && centre.z > head.z,
-			),
-			spec.beard,
-			{ shade: 0.08 },
-		);
+		const shell = ball(head, headSize * 1.06, headSquash, 1);
+		add('Head', keep(shell, isJaw), spec.beard, { shade: 0.08 });
 	}
 	// Out in front of a beard, if there is one.
 	const lift = spec.beard ? 0.016 : 0;

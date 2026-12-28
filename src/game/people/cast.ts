@@ -112,7 +112,7 @@ export const READER: PersonSpec = {
 	seed: 41,
 	skin: '#e9c1a4',
 	hair: { colour: '#4e3120', under: '#41291b', style: 'long' },
-	glasses: { colour: '#cbb893', shape: 'round' },
+	glasses: { colour: '#9c7c3c', shape: 'round' },
 	stubble: '#c99f84',
 	top: {
 		colour: '#91abc9',

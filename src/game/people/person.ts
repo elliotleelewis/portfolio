@@ -314,6 +314,73 @@ const onTop = (across: number, back: number, lift: number): Vector3 => {
 };
 
 /**
+ * How long hair falls: in locks, side by side round the back of the head.
+ */
+interface Fall {
+	// How far round the locks go, either side of the back, and how many.
+	round: number;
+	locks: number;
+	// How far out each is, as a share of the head's size, how high it is above
+	// its middle, and how thick, at its root (inside the hair it grows from),
+	// its bend and its tip.
+	root: readonly [off: number, up: number, thick: number];
+	bend: readonly [off: number, up: number, thick: number];
+	tip: readonly [off: number, up: number, thick: number];
+}
+
+const falls = {
+	slicked: {
+		round: 1.4,
+		locks: 7,
+		root: [0.86, 0.1, 0.03],
+		bend: [1, -0.09, 0.062],
+		tip: [0.88, -0.26, 0.014],
+	},
+	long: {
+		round: 1.9,
+		locks: 9,
+		root: [0.86, 0.15, 0.03],
+		bend: [1.03, -0.1, 0.07],
+		tip: [1, -0.37, 0.016],
+	},
+} satisfies Record<string, Fall>;
+
+/**
+ * Hair falling from the back of the head: tapering locks, each bent once,
+ * like the stoker's, not one flat slab.
+ * @param fall - How it falls.
+ * @param random - Nudges each lock, so they aren't too even.
+ * @returns Each lock's two pieces.
+ */
+const fallingLocks = (
+	fall: Fall,
+	random: () => number,
+): [BufferGeometry, BufferGeometry][] =>
+	Array.from({ length: fall.locks }, (_lock, i) => {
+		const angle = ((i / (fall.locks - 1)) * 2 - 1) * fall.round;
+		const long = 0.9 + random() * 0.2;
+		// Bent at different heights, or the bends would line up in a ring.
+		const sag = (i % 2 === 0 ? 0.045 : -0.045) + (random() - 0.5) * 0.03;
+		const spot = ([off]: Fall['root'], up: number): Vector3 =>
+			near(
+				head,
+				Math.sin(angle) * headSize * headSquash[0] * off,
+				Math.cos(angle) * headSize * headSquash[1] * off,
+				up,
+			);
+		const [root, bend, tip] = [
+			spot(fall.root, fall.root[1]),
+			spot(fall.bend, fall.bend[1] + sag),
+			spot(fall.tip, fall.tip[1] * long),
+		];
+		const twist = random();
+		return [
+			prism(root, bend, fall.root[2], fall.bend[2], 5, twist),
+			prism(bend, tip, fall.bend[2], fall.tip[2], 5, twist),
+		];
+	});
+
+/**
  * Whether a fold of the head is where a beard grows: the jaw, in front of
  * the ears.
  * @param centre - The middle of the fold.
@@ -842,17 +909,6 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 		case 'slicked': {
 			// Slicked back off the forehead, long at the back down to the collar
 			// and over the ears, with combed ridges along the top.
-			add(
-				'Head',
-				prism(
-					near(head, 0, 0.1, 0.02),
-					near(head, 0, 0.13, -0.24),
-					0.21,
-					0.16,
-					7,
-				),
-				spec.hair.under,
-			);
 			for (const x of [-0.13, -0.045, 0.045, 0.13]) {
 				// Up over the crown, and down behind it.
 				const [from, over, to] = [
@@ -874,56 +930,29 @@ export const personParts = (spec: PersonSpec): PersonPart[] => {
 					{ shade: 0.1 },
 				);
 			}
-			for (const s of [1, -1]) {
-				add(
-					'Head',
-					prism(
-						near(head, s * 0.215, 0.03, 0.09),
-						near(head, s * 0.235, 0.1, -0.18),
-						0.055,
-						0.045,
-						5,
-					),
-					spec.hair.colour,
-					{ shade: 0.1 },
-				);
+			for (const [i, lock] of fallingLocks(
+				falls.slicked,
+				random,
+			).entries()) {
+				// Every other one darker, so they read as locks.
+				const colour = i % 2 === 0 ? spec.hair.colour : spec.hair.under;
+				for (const piece of lock) {
+					add('Head', piece, colour, { shade: 0.1 });
+				}
 			}
 			break;
 		}
 		case 'long': {
-			// Long and wavy: a fall down the back to the shoulders, and strands
-			// either side of the face.
-			add(
-				'Head',
-				prism(
-					near(head, 0, 0.1, 0.05),
-					near(head, 0, 0.15, -0.36),
-					0.22,
-					0.2,
-					7,
-					random(),
-				),
-				spec.hair.under,
-				{ shade: 0.1 },
-			);
-			for (const s of [1, -1]) {
-				for (const [x, back, twist] of [
-					[0.2, -0.06, 0.4],
-					[0.225, 0.04, 1.3],
-				]) {
-					add(
-						'Head',
-						prism(
-							near(head, s * x, back, 0.12),
-							near(head, s * (x + 0.04), back + 0.04, -0.33),
-							0.06,
-							0.045,
-							5,
-							twist,
-						),
-						spec.hair.colour,
-						{ shade: 0.1 },
-					);
+			// Long and wavy: locks down the back to the shoulders, and either
+			// side of the face.
+			for (const [i, lock] of fallingLocks(
+				falls.long,
+				random,
+			).entries()) {
+				// Every other one darker, so they read as locks.
+				const colour = i % 2 === 0 ? spec.hair.colour : spec.hair.under;
+				for (const piece of lock) {
+					add('Head', piece, colour, { shade: 0.1 });
 				}
 			}
 			break;

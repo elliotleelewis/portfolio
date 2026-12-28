@@ -19,6 +19,8 @@ import {
 } from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
+import { creaseFolds } from './creases';
+
 /**
  * The world's folded-paper shapes (models/README.md, "The style"): faceted
  * balls, prisms, blocks with their edges folded, spikes, and flat shapes
@@ -314,10 +316,13 @@ export const keep = (
 	);
 };
 
+// How wide the creases on people, bears and props are, in metres.
+const creaseWidth = 0.006;
+
 /**
  * Paints a shape as folded paper: each flat fold (the triangles in one
  * plane) one colour, a little lighter or darker than its paper, with flat
- * normals. Leaves out triangles with no area.
+ * normals, creased where it's folded. Leaves out triangles with no area.
  * @param source - The shape. Freed.
  * @param paper - Its paper's colour, in linear RGB.
  * @param amount - How much lighter or darker its folds can be.
@@ -370,6 +375,7 @@ export const fold = (
 	folded.setAttribute('position', new Float32BufferAttribute(positions, 3));
 	folded.setAttribute('normal', new Float32BufferAttribute(normals, 3));
 	folded.setAttribute('color', new Float32BufferAttribute(colours, 3));
+	creaseFolds(folded, creaseWidth);
 	return folded;
 };
 

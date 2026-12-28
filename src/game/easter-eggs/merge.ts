@@ -20,6 +20,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { withBudget } from '../draw-budget';
+import { leaveUncreased } from '../look/creases';
 
 import { disposeObject } from './parts';
 import type { EasterEggFrame, EasterEggInstance } from './types';
@@ -269,7 +270,7 @@ const mergeKey = (mesh: Mesh<BufferGeometry, Material>): string =>
 			.filter(
 				([name]) =>
 					!(
-						(name === 'color' || name === 'uv') &&
+						['color', 'uv', 'crease'].includes(name) &&
 						isTintable(mesh.material)
 					),
 			)
@@ -322,6 +323,10 @@ const placedGeometry = (
 	const geometry = mesh.geometry.clone().applyMatrix4(matrix);
 	if (isTintable(mesh.material)) {
 		geometry.deleteAttribute('uv');
+		// Parts that aren't folded merge with ones that are.
+		if (!geometry.hasAttribute('crease')) {
+			leaveUncreased(geometry);
+		}
 	}
 	if (isTinted && isTintable(mesh.material)) {
 		const { r, g, b } = mesh.material.color;

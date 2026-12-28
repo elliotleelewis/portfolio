@@ -21,6 +21,7 @@ import { type Forest, type ForestHooks, TREE_COUNT, type Tree } from './forest';
 import { GameAudio } from './game-audio';
 import { gradeColours } from './grade';
 import { fadeIntoHaze } from './haze';
+import { makePaper } from './look/grain';
 import {
 	LOOK_START,
 	Player,
@@ -149,6 +150,7 @@ export class Game implements StageScene {
 		// Before anything is drawn, so every material picks it up.
 		fadeIntoHaze();
 		gradeColours();
+		makePaper();
 		if (options.skipIntro) {
 			this._time = STAR_END - 0.4;
 		}

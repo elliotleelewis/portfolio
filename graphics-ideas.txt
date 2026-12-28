@@ -174,6 +174,16 @@ SKIP THESE
    budget of 120. Only worth another look if a lake is ever added.
 
 
+REAL PAPER (built 2026-12-28)
+-----------------------------
+
+A way to have 9 and 11's detail in style: fibre grain, mottling and worn
+creases on everything matte, from one 256-texel grain made at the start (no
+download, no UVs, no extra draw calls), laid on each fold by the shader. See
+src/game/look/grain.ts and creases.ts. It costs two texture reads a pixel, so
+check it on a phone.
+
+
 SUGGESTED ORDER
 ---------------
 

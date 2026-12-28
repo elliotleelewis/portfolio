@@ -31,6 +31,7 @@ export const personModel = (spec: PersonSpec, material: Material): Group => {
 	const positions: number[] = [];
 	const normals: number[] = [];
 	const colours: number[] = [];
+	const creases: number[] = [];
 	const joints: number[] = [];
 	const weights: number[] = [];
 	const blink: number[] = [];
@@ -43,6 +44,7 @@ export const personModel = (spec: PersonSpec, material: Material): Group => {
 		const position = geometry.getAttribute('position');
 		const normal = geometry.getAttribute('normal');
 		const colour = geometry.getAttribute('color');
+		const crease = geometry.getAttribute('crease');
 		// Faces fold away to nothing, into their middles: the everyday one
 		// (eyes and first mouth) when they're knocked out, and the
 		// knocked-out one until then.
@@ -57,6 +59,12 @@ export const personModel = (spec: PersonSpec, material: Material): Group => {
 			positions.push(where.x, where.y, where.z);
 			normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
 			colours.push(colour.getX(i), colour.getY(i), colour.getZ(i));
+			creases.push(
+				crease.getX(i),
+				crease.getY(i),
+				crease.getZ(i),
+				crease.getW(i),
+			);
 			joints.push(joint, 0, 0, 0);
 			weights.push(1, 0, 0, 0);
 			blink.push(0, part.isEye ? (v.y - middle.y) * (shut - 1) : 0, 0);
@@ -75,6 +83,7 @@ export const personModel = (spec: PersonSpec, material: Material): Group => {
 	geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
 	geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
 	geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
+	geometry.setAttribute('crease', new Float32BufferAttribute(creases, 4));
 	geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
 	geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
 	const blinkKey = new Float32BufferAttribute(blink, 3);

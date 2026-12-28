@@ -5,6 +5,8 @@ import {
 	PlaneGeometry,
 } from 'three';
 
+import { creaseFolds } from './look/creases';
+import { steadyRandom } from './look/paper';
 import { patchyNoise, smoothNoise } from './noise';
 
 const grass = new Color('#6d8448');
@@ -14,6 +16,11 @@ const dirt = new Color('#8a7a5a');
 // How big the patches of scrub, and of bare dirt, are in metres.
 const scrubSize = 26;
 const dirtSize = 34;
+// How wide its creases are, in metres.
+const creaseWidth = 0.016;
+// How far its corners are scattered, as a share of a square, so its folds
+// don't line up in a grid.
+const scatter = 0.62;
 // How much lighter or darker a fold can be than its paper (models/README.md).
 const folds = 0.06;
 
@@ -52,6 +59,8 @@ export const meadowColour = (x: number, z: number, into: Color): Color =>
  * @param length - How long it is.
  * @param across - How many squares across.
  * @param along - How many squares along.
+ * @param isScattered - Whether its folds are scattered, all but its edges',
+ * so sheets still meet.
  * @returns The sheet, lying flat.
  */
 export const createSheet = (
@@ -59,9 +68,23 @@ export const createSheet = (
 	length: number,
 	across: number,
 	along: number,
+	isScattered = true,
 ): BufferGeometry => {
 	const plane = new PlaneGeometry(width, length, across, along);
 	plane.rotateX(-Math.PI / 2);
+	if (isScattered) {
+		const position = plane.getAttribute('position');
+		const random = steadyRandom(17);
+		for (let row = 1; row < along; row++) {
+			for (let column = 1; column < across; column++) {
+				const i = row * (across + 1) + column;
+				const x = (random() - 0.5) * scatter * (width / across);
+				const z = (random() - 0.5) * scatter * (length / along);
+				position.setX(i, position.getX(i) + x);
+				position.setZ(i, position.getZ(i) + z);
+			}
+		}
+	}
 	const sheet = plane.toNonIndexed();
 	plane.dispose();
 	// Untextured, so it needs none.
@@ -71,6 +94,7 @@ export const createSheet = (
 		'color',
 		new BufferAttribute(new Float32Array(count * 3), 3),
 	);
+	creaseFolds(sheet, creaseWidth, true);
 	return sheet;
 };
 

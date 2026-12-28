@@ -117,17 +117,20 @@ export const shapeGroundChunk = (mesh: Mesh, centerZ: number): void => {
  * Creates a strip of ground. Its shape is set with {@link shapeGroundChunk}.
  * @param material - Shared ground material.
  * @param length - Length of the strip.
+ * @param isScattered - Whether its folds are scattered (`createSheet`).
  * @returns The ground mesh.
  */
 export const createGroundChunk = (
 	material: MeshLambertMaterial,
 	length = CHUNK_LENGTH,
+	isScattered = true,
 ): Mesh => {
 	const geometry = createSheet(
 		chunkWidth,
 		length,
 		50,
 		Math.round(length / 4),
+		isScattered,
 	);
 	const mesh = new Mesh(geometry, material);
 	mesh.receiveShadow = true;
@@ -168,7 +171,8 @@ export const createLedge = (
 	material: MeshLambertMaterial,
 	length: number,
 ): Mesh => {
-	const ledge = createGroundChunk(material, length + ledgeOverlap);
+	// Unscattered, so a row of its corners is exactly where the slope starts.
+	const ledge = createGroundChunk(material, length + ledgeOverlap, false);
 	shapeGroundChunk(ledge, (length - ledgeOverlap) / 2);
 	const position = ledge.geometry.getAttribute('position');
 	for (let i = 0; i < position.count; i++) {

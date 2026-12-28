@@ -9,6 +9,8 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+import { creaseFolds } from './look/creases';
+
 // The kinds of pine on the mountain: how many tiers of branches each has,
 // how tall it is and how wide its lowest tier.
 const kinds = [
@@ -38,6 +40,8 @@ const hollow = 0.22;
 // tips, a shaded inside and a dark underside, painted in so the shading
 // costs nothing to draw.
 const shade = { top: 1.15, long: 1.05, short: 0.75, under: 0.6, core: 0.4 };
+// How wide the creases along its branches are, in metres.
+const creaseWidth = 0.022;
 // How far the dark at a pine's foot reaches, in metres.
 export const PINE_CONTACT = 1.5;
 // The trunk's sides, and how far it's sunk into the ground.
@@ -211,6 +215,7 @@ const pine = (
 	for (const part of parts) {
 		part.dispose();
 	}
+	creaseFolds(merged, creaseWidth);
 	return merged;
 };
 

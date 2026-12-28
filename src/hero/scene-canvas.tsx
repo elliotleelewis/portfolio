@@ -1,6 +1,6 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { type FC, useRef } from 'react';
-import { ACESFilmicToneMapping, type WebGLRenderer } from 'three';
+import { CustomToneMapping, type WebGLRenderer } from 'three';
 
 import { GalleryWorld } from '../game/components/gallery-world';
 import { GameWorld } from '../game/components/world';
@@ -75,8 +75,9 @@ export const SceneCanvas: FC<Props> = ({ shown, onFirstFrame }) => (
 			// Rolls off highlights (the sun on metal and snow, the fire) softly
 			// instead of clipping them, and gives the light some depth. Of the
 			// tone mappings, it keeps closest to the palette by day and night:
-			// Neutral turns the night olive, and AgX washes the day out.
-			toneMapping: ACESFilmicToneMapping,
+			// Neutral turns the night olive, and AgX washes the day out. Ours
+			// is ACES, then a grade (src/game/grade.ts).
+			toneMapping: CustomToneMapping,
 		}}
 	>
 		<Frame scene={shown.scene} onFirstFrame={onFirstFrame} />

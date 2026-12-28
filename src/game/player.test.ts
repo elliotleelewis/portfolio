@@ -1,4 +1,4 @@
-import { SkinnedMesh } from 'three';
+import { SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { Player, type PlayerControls, TURN_END } from './player';
@@ -87,6 +87,57 @@ describe('Player', () => {
 		run(fast, TURN_END, 4, { turn: 0, push: 1 });
 		run(slow, TURN_END, 4, { turn: 0, push: -1 });
 		expect(fast.speed).toBeGreaterThan(slow.speed * 1.5);
+	});
+
+	it('hops when knocked, and lands, without being put off course', () => {
+		const landings: number[] = [];
+		const knocked = new Player({
+			...noHooks,
+			onLand: (impact) => {
+				landings.push(impact);
+			},
+		});
+		const other = new Player(noHooks);
+		const time = run(knocked, TURN_END, 2);
+		run(other, TURN_END, 2);
+		knocked.knock(6, 1);
+		run(knocked, time, 0.2);
+		run(other, time, 0.2);
+		expect(knocked.height).toBeGreaterThan(0.5);
+		run(knocked, time + 0.2, 2);
+		run(other, time + 0.2, 2);
+		expect(knocked.height).toBe(0);
+		expect(landings[0]).toBeCloseTo(6, 0);
+		expect(knocked.position.toArray()).toEqual(other.position.toArray());
+	});
+
+	it('keeps my head off the ground, whichever way up I am', () => {
+		const player = new Player(noHooks);
+		let time = run(player, TURN_END, 2);
+		const heights: number[] = [];
+		for (let i = 0; i < 120; i++) {
+			time = run(player, time, dt);
+			player.root.updateMatrixWorld(true);
+			const head = player.root.getObjectByName('Head');
+			const y = head?.getWorldPosition(new Vector3()).y ?? 0;
+			heights.push(y - player.position.y);
+		}
+		expect(Math.min(...heights)).toBeGreaterThan(0.25);
+	});
+
+	it('is thrown up when caught, then lies on the ground', () => {
+		const player = new Player(noHooks);
+		const time = run(player, TURN_END, 2);
+		run(player, time, 0.2, coast, true);
+		expect(player.height).toBeGreaterThan(0.5);
+		run(player, time + 0.2, 3, coast, true);
+		expect(player.height).toBe(0);
+		player.root.updateMatrixWorld(true);
+		const head = player.root.getObjectByName('Head');
+		const above =
+			(head?.getWorldPosition(new Vector3()).y ?? 0) - player.position.y;
+		expect(above).toBeGreaterThan(0);
+		expect(above).toBeLessThan(0.8);
 	});
 
 	it('skids to a stop once caught', () => {

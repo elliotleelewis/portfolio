@@ -1,0 +1,218 @@
+GRAPHICS IDEAS FOR THE GAME
+===========================
+
+The list, as asked for:
+
+- Procedural noise
+- Normal maps
+- Roughness map
+- Ambient occlusion
+- HDRI sky
+- Soft shadows
+- Planar reflection
+- Subsurface scattering
+- Particles
+- Volumetric light
+- Motion blur
+- Colour grade
+
+
+HOW IT'S GRADED
+---------------
+
+Judged against the code and the `pnpm shots` screenshots of 2026-12-27
+(three.js 0.188, WebGLRenderer). The scores are judgement, not measurement:
+none of it was prototyped first, or timed on a phone.
+
+Impact  How much better this game would look, in its own folded-paper style
+        (models/README.md), from the chase camera. Not how good the
+        technique is in general.
+Ease    How little work and risk it is here: code, drawing budget (120 calls
+        a frame), phones, and the rules in AGENTS.md.
+Overall Impact x ease, out of 100.
+
+Each is out of 10: A is 8.5 and up, B 7, C 5, D 3, F below 3.
+The score is for the version described under "How", which for some is a
+cheaper stand-in for the textbook technique.
+
+
+THE RANKING
+-----------
+
+Overall                       Impact          Ease            Score
+ 1  Procedural noise          A  9.0  (#1)    A  8.5  (#2)    76.5
+ 2  Colour grade              B  8.0  (#3)    B  7.5  (#4)    60.0
+ 3  Ambient occlusion         A  8.5  (#2)    C  6.5  (#5)    55.3
+ 4  Soft shadows              C  5.5  (#7)    A 10.0  (#1)    55.0
+ 5  Particles                 C  6.0  (#6)    B  8.0  (#3)    48.0
+ 6  HDRI sky                  C  6.5  (#5)    C  6.0  (#6)    39.0
+ 7  Volumetric light          B  7.0  (#4)    D  4.5  (#8)    31.5
+ 8  Subsurface scattering     D  4.0  (#8)    C  5.0  (#7)    20.0
+ 9  Normal maps               F  2.5  (#10)   D  3.5  (#10)    8.8
+10  Motion blur               D  3.0  (#9)    F  2.0  (#11)    6.0
+11  Roughness map             F  1.5  (#12)   D  4.0  (#9)     6.0
+12  Planar reflection         F  2.0  (#11)   F  1.0  (#12)    2.0
+
+
+DO THESE (first batch: built 2026-12-27)
+----------------------------------------
+
+"Now" below is how each was before. Left out: noise in the ground's height
+(only its colours changed), and darker vertex colours low down on models.
+
+1. Procedural noise
+   Now:  The ground fills about half the screen and is the blandest thing on
+         it. Its colours come from two sine waves on a 4 m grid, blended
+         between corners, so it reads as a smooth blur beside the faceted
+         trees.
+   How:  Real noise (a few octaves) in `terrainHeight` and
+         `shapeGroundChunk` (src/game/world.ts), and one colour per triangle
+         instead of a blend, so the ground looks folded too. Painted into
+         vertex colours: no textures, no extra draw calls or triangles.
+   Watch: `terrainHeight` also places me, the bears, trees and debris, so
+         start with colour alone. Shaping runs as a strip leapfrogs mid-run,
+         so check it doesn't stutter.
+
+2. Colour grade
+   Now:  ACES tone mapping and no grade. At night the lantern turns the
+         grass a muddy olive, and dark things (the stove, the Tahoe, the
+         mountains) go close to solid black.
+   How:  A small lift, contrast and split-tone (cool shadows, warm lights)
+         in three.js's CustomToneMapping shader chunk, patched the way
+         haze.ts patches fog. No extra pass or draw calls.
+   Watch: Fog is mixed in after tone mapping, so the haze stays ungraded and
+         still matches the sky. Check both modes.
+         Some of the night's trouble may just be light levels, which are
+         cheaper still to change (atmosphere.ts).
+
+3. Ambient occlusion
+   Now:  Pines have it painted in (`shade` in pines.ts). Nothing darkens
+         where things meet the ground, so trunks, the car and people look
+         placed on it rather than standing in it.
+   How:  Baked, not screen-space: a soft dark disc under each tree, bear and
+         me as one InstancedMesh, and darker vertex colours low down on
+         models. About one more draw call.
+   Watch: Screen-space AO would be a D for ease. three.js 0.188 has no such
+         pass for WebGLRenderer (its GTAO needs the WebGPU renderer), and
+         it costs a full-screen pass on phones.
+
+4. Soft shadows
+   Now:  Already filtered (PCF, 2048 map over 60 m), at the default blur, so
+         edges are close to hard.
+   How:  Raise `light.shadow.radius` in components/scenery.tsx from 1 to 3
+         or 4. One line, same number of samples.
+   Watch: Too far turns grainy, as it's only five samples. Crisp edges suit
+         cut paper, so soften, don't blur. PCFSoftShadowMap is gone from
+         three.js; don't reach for it.
+
+5. Particles
+   Now:  Debris, a fireball, embers and falling notes. Nothing in the air
+         during a plain run.
+   How:  Paper flecks drifting past by day and fireflies by night, as one
+         instanced mesh, plus dust kicked up as I roll through the debris
+         pool that's already in effects.ts.
+   Watch: Effects have a budget of 4 draw calls. Keep bits small and few
+         near the camera, and clear of what I have to dodge.
+
+
+MAYBE, LATER (second batch: built 2026-12-27)
+---------------------------------------------
+
+"Now" below is how each was before. Left out: a glow round the lantern. The
+ground cut it off in a hard line, and it washed the easter eggs out.
+
+6. HDRI sky
+   Now:  The backdrop is one flat colour. The lighting half of an HDRI is
+         already done: look/environment.ts makes an environment map from
+         the site's colours.
+   How:  Not an HDRI file: that's a download, it's photographic, and it
+         wouldn't follow the --scene-* tokens. Paint a gradient dome the
+         same way as the environment, with a sun or moon and a few
+         cut-paper clouds. One or two draw calls.
+   Watch: The horizon has to match the haze exactly, or distant trees show
+         up as they appear. The horizon's budget went from 2 draw calls
+         to 3 for it.
+
+7. Volumetric light
+   Now:  Distance haze only.
+   How:  Fake it: a few see-through, additive shafts between the pines, and
+         a glow round the lantern at night. It would suit the misty
+         mountain better than anything else on this list.
+   Watch: Big see-through shapes are costly on a phone's many pixels, and
+         look wrong when the camera passes through one. True ray-marched
+         light would be an F for ease.
+
+8. Subsurface scattering
+   How:  Only the cheap kind: let pines and paper glow a little when the
+         sun's behind them, in a small shader patch. Real skin scattering
+         has nothing to work on in flat paper faces.
+   Watch: The sun is high and to one side, so it's seldom behind anything.
+
+
+SKIP THESE
+----------
+
+9. Normal maps
+   Break the style's "no textures" and "flat colour per fold" rules. Folding
+   drops the UVs they need, `foldPaper` skips parts that have them, and
+   extra materials mean extra draw calls. More facets do the job in style.
+
+10. Motion blur
+   Smears the crisp folds and makes trees harder to dodge. Needs a
+   post-processing chain the game doesn't have, and three.js's own is for
+   the WebGPU renderer. Widening the view with speed, or paper speed lines,
+   gives the same thrill for less. Any version must respect reduced motion.
+
+11. Roughness map
+   Same trouble as normal maps, for less: nearly everything is matte, so
+   there's hardly a highlight to vary. The finishes in look/surfaces.ts
+   already cover this.
+
+12. Planar reflection
+   Nothing in the world is flat and shiny: no lake, ice or puddles. It also
+   draws the scene again, taking a run from 50-85 calls towards or past the
+   budget of 120. Only worth another look if a lake is ever added.
+
+
+REAL PAPER (built 2026-12-28)
+-----------------------------
+
+A way to have 9 and 11's detail in style: fibre grain, mottling and worn
+creases on everything matte, from one 256-texel grain made at the start (no
+download, no UVs, no extra draw calls), laid on each fold by the shader. See
+src/game/look/grain.ts and creases.ts. It costs two texture reads a pixel, so
+check it on a phone.
+
+
+CINEMATIC LIGHTING (built 2026-12-28)
+-------------------------------------
+
+A low, warm sun ahead of me, with long shadows, edges rimmed with light, a
+soft fill from the camera's side and a glow in the sky. No extra draw calls;
+one more light. Not done: the time of day changing during a run, which would
+mean remaking the sky, haze and environment map as I roll.
+
+
+ANIMATION AND IMPACT (built 2026-12-28)
+---------------------------------------
+
+I squash, hop and flail as I hit things, my elbows and knees bend as they
+take my weight, and a bear throws me up before I flop (tumble.ts). Felled
+trees bounce, trees nearby rock, and the camera sees wider with speed, tips
+into turns and shakes by turning. No extra draw calls. All for show: what I
+hit, and so the score, is as it was. Reduced motion turns off the camera's
+part. Tried and dropped: holding time for a moment on a big hit. It looked
+like lag.
+
+
+SUGGESTED ORDER
+---------------
+
+1. Soft shadows: one line, so try it first.
+2. Procedural noise on the ground's colours: the biggest change on screen.
+3. Baked ambient occlusion, to sit everything on the new ground.
+4. Particles.
+5. Sky dome, then light shafts if phones can spare the time.
+6. Colour grade last, tuned once over everything above.
+
+One pull request each, comparing `pnpm shots` by day and night.

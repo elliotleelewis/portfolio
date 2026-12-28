@@ -22,6 +22,7 @@ import {
 	disposeBearParts,
 } from './bear';
 import { BearBatch } from './bear-batch';
+import type { ContactShadows } from './contact-shadows';
 import { withBudget } from './draw-budget';
 import { damp } from './easing';
 import { disposeObject } from './easter-eggs';
@@ -48,6 +49,9 @@ const pinDistance = 2;
 // Bears further off than this get a pinned "!" as big as one this far off,
 // so it's never too small to notice.
 const pinFarthest = 45;
+// How far the dark under a bear reaches, either side and in front, and how
+// high off the ground it has to be to leave none.
+const contact = { width: 0.75, depth: 1.15, height: 2.4 };
 
 type BearState =
 	| 'free'
@@ -495,6 +499,36 @@ export class Bears {
 			}
 		}
 		this._batch.draw(this._solid);
+	}
+
+	/**
+	 * Darkens the ground under each bear that's down on it, less the higher
+	 * off it it is.
+	 * @param shadows - What darkens it.
+	 */
+	public ground(shadows: ContactShadows): void {
+		for (const { rig, opacity } of this._actors) {
+			const { position, rotation, visible } = rig.root;
+			if (!visible) {
+				continue;
+			}
+			const height = position.y - terrainHeight(position.x, position.z);
+			const near =
+				opacity *
+				(1 -
+					MathUtils.smoothstep(
+						height,
+						BEAR_STANDING_HEIGHT,
+						contact.height,
+					));
+			shadows.add(
+				position.x,
+				position.z,
+				contact.width * near,
+				contact.depth * near,
+				rotation.y,
+			);
+		}
 	}
 
 	/**

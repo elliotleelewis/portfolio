@@ -12,7 +12,9 @@ export type DrawBudget =
 	| 'easter egg'
 	| 'trees'
 	| 'ground'
+	| 'contact shadows'
 	| 'horizon'
+	| 'light shafts'
 	| 'effects'
 	| 'gallery scenery';
 

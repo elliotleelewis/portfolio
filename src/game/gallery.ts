@@ -11,7 +11,9 @@ import {
 	disposeObject,
 	mergeParts,
 } from './easter-eggs';
+import { gradeColours } from './grade';
 import { fadeIntoHaze } from './haze';
+import { makePaper } from './look/grain';
 import { MYSTERY_SHOWCASE, createMystery } from './mystery';
 import type { StageScene } from './stage-scene';
 import { dragOffset, swipeStep } from './swipe';
@@ -162,6 +164,8 @@ export class Gallery implements StageScene {
 		this._callbacks = callbacks;
 		// Before anything is drawn, so every material picks it up.
 		fadeIntoHaze();
+		gradeColours();
+		makePaper();
 		this.mirror = mirrorFor(direction);
 		this._scene.add(this.easterEggs);
 

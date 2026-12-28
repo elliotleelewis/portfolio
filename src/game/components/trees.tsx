@@ -12,7 +12,7 @@ import { useGame, useSystem } from './game-context';
  */
 export const Trees: FC = () => {
 	const game = useGame();
-	const [forest] = useState(() => new Forest(game.forestHooks));
+	const [forest] = useState(() => new Forest(game.forestHooks, game.mirror));
 
 	// Plant them before the first frame, and clear them up after the run.
 	useLayoutEffect(() => {

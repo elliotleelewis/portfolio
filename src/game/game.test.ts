@@ -1,8 +1,10 @@
 // The bears' alert badge is drawn on a canvas, so these need a DOM.
 // @vitest-environment happy-dom
+import { InstancedMesh, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { fakeAudioContext } from './fake-audio-context';
+import { Forest } from './forest';
 import { Game, type GameCallbacks } from './game';
 import { Sound } from './sound';
 
@@ -27,7 +29,7 @@ const setup = (isHeld: boolean) => {
 		onDistance: ignore,
 		onGameOver: ignore,
 	};
-	return { game: new Game(callbacks, { isHeld }), state };
+	return { game: new Game(callbacks, { isHeld }), state, callbacks };
 };
 
 describe('Game', () => {
@@ -50,6 +52,49 @@ describe('Game', () => {
 		expect(state.isRolling).toBe(true);
 		game.dispose();
 	});
+
+	it.each([
+		['ltr', 1600, 900],
+		['rtl', 1600, 900],
+		['ltr', 400, 850],
+		['rtl', 400, 850],
+	] as const)(
+		'swings the camera clear of the opening trees (%s, %i wide)',
+		(direction, width, height) => {
+			const { callbacks } = setup(true);
+			const game = new Game(callbacks, { direction });
+			const forest = new Forest(game.forestHooks, game.mirror);
+			game.attachForest(forest);
+			game.resize(width, height);
+			const trees: { at: Vector3; reach: number }[] = [];
+			forest.framing.traverse((child) => {
+				if (!(child instanceof InstancedMesh)) {
+					return;
+				}
+				const matrix = new Matrix4();
+				for (let i = 0; i < child.count; i++) {
+					child.getMatrixAt(i, matrix);
+					trees.push({
+						at: new Vector3().setFromMatrixPosition(matrix),
+						// The widest tree's, at this one's size.
+						reach:
+							1.75 * new Vector3().setFromMatrixScale(matrix).x,
+					});
+				}
+			});
+			expect(trees.length).toBeGreaterThan(0);
+			for (let i = 0; i < 100; i++) {
+				game.advance(0.1);
+				const { x, z } = game.camera.position;
+				for (const { at, reach } of trees) {
+					expect(Math.hypot(at.x - x, at.z - z)).toBeGreaterThan(
+						reach,
+					);
+				}
+			}
+			game.dispose();
+		},
+	);
 
 	it('is silent until it has sound, then rumbles as I roll', () => {
 		const context = fakeAudioContext();

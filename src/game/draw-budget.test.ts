@@ -17,15 +17,21 @@ import {
 } from 'three';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { readAtmosphere } from './atmosphere';
 import { type BearActor, Bears, MAX_BEARS } from './bears';
 import { createCharacter } from './character';
 import { ChaseCamera } from './chase-camera';
+import { ContactShadows } from './contact-shadows';
 import type { DrawBudget } from './draw-budget';
 import { ALL_EASTER_EGGS, mergeParts } from './easter-eggs';
 import { Effects } from './effects';
-import { Forest, type Tree } from './forest';
+import { Forest, TREE_COUNT, type Tree } from './forest';
 import { createGalleryGround, createGalleryTrees } from './gallery-scenery';
+import { LightShafts, SHAFT_CAPACITY } from './light-shafts';
+import { Motes } from './motes';
 import { Player } from './player';
+import { createSky } from './sky';
+import { Spring } from './spring';
 import { isBlockingChaseView } from './view';
 import {
 	CHUNK_LENGTH,
@@ -36,6 +42,9 @@ import {
 	createStars,
 	shapeGroundChunk,
 } from './world';
+
+// Its colours don't matter here.
+const atmosphere = readAtmosphere(() => 'oklch(50% 0.1 200)', 'day');
 
 interface Cost {
 	// Draw calls, counting a shadow caster twice: once for the picture and
@@ -66,7 +75,12 @@ const budgets: Record<DrawBudget, Cost> = {
 	// triangles than plain cones, and no more draw calls.
 	trees: { draws: 16, triangles: 65_000 },
 	ground: { draws: 6, triangles: 15_000 },
-	horizon: { draws: 2, triangles: 20_000 },
+	// One disc under each thing on the ground, all in one go.
+	'contact shadows': { draws: 1, triangles: 6000 },
+	// The mountains, the stars and the sky.
+	horizon: { draws: 3, triangles: 20_000 },
+	// Every shaft of light, in one go.
+	'light shafts': { draws: 1, triangles: 1500 },
 	effects: { draws: 4, triangles: 2500 },
 	// Mostly pines, as above.
 	'gallery scenery': { draws: 8, triangles: 75_000 },
@@ -200,6 +214,8 @@ const allTheBears = (): Bears => {
 			angularVelocity: 0,
 			velocity: new Vector3(),
 			hitRadius: 1,
+			rock: new Spring(1, 1),
+			rockingFor: 0,
 		};
 		bears.climb(tree);
 	}
@@ -333,13 +349,34 @@ describe('drawing budget', () => {
 		expectWithin('ground', costOf(ground, 'ground'));
 	});
 
+	it('keeps the contact shadows within theirs, with every one there is', () => {
+		const capacity = TREE_COUNT + MAX_BEARS + 8;
+		const shadows = new ContactShadows(capacity, () => 0);
+		for (let i = 0; i < capacity; i++) {
+			shadows.add(i, 0, 1);
+		}
+		expectWithin(
+			'contact shadows',
+			costOf(shadows.mesh, 'contact shadows'),
+		);
+		shadows.dispose();
+	});
+
 	it('keeps the horizon within its', () => {
 		const horizon = new Group();
 		horizon.add(
 			createMountains(new Color('#ffffff')),
 			createStars(new Color('#ffffff')),
+			createSky(atmosphere, new Vector3(20, 40, 15)),
 		);
 		expectWithin('horizon', costOf(horizon, 'horizon'));
+	});
+
+	it('keeps the light shafts within theirs, with every one there is', () => {
+		const shafts = new LightShafts(0, new Vector3(20, 40, 15));
+		shafts.mesh.count = SHAFT_CAPACITY;
+		expectWithin('light shafts', costOf(shafts.mesh, 'light shafts'));
+		shafts.dispose();
 	});
 
 	it('keeps the effects within theirs, mid-smash', () => {
@@ -355,7 +392,15 @@ describe('drawing budget', () => {
 			drift: { x: 0, z: 0 },
 		});
 		effects.update(1 / 60);
-		expectWithin('effects', costOf(effects.group, 'effects'));
+		const motes = new Motes(0);
+		expectWithin(
+			'effects',
+			total(
+				costOf(effects.group, 'effects'),
+				costOf(motes.mesh, 'effects'),
+			),
+		);
+		motes.dispose();
 		effects.dispose();
 	});
 

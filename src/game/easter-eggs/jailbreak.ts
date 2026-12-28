@@ -89,6 +89,7 @@ const run = (runner: Runner, phase: number, lean: number): void => {
 export const JAILBREAK: EasterEgg = {
 	id: 'jailbreak',
 	clearingRadius: 12,
+	isOnTheMove: true,
 	footprint: { halfWidth: circleRadius + 0.4, halfDepth: circleRadius + 0.4 },
 	gallery: {
 		caption: m.egg_jailbreak(),

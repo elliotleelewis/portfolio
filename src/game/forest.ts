@@ -7,7 +7,7 @@ import {
 	MathUtils,
 	Matrix4,
 	Mesh,
-	MeshLambertMaterial,
+	type MeshLambertMaterial,
 	Object3D,
 	Quaternion,
 	type Scene,
@@ -15,9 +15,22 @@ import {
 	type WebGLRenderer,
 } from 'three';
 
+import type { ContactShadows } from './contact-shadows';
+import type { Mirror } from './direction';
 import { withBudget } from './draw-budget';
-import { createPines, pineTint } from './pines';
-import { APPEAR_AHEAD, LANE_HALF_WIDTH, terrainHeight } from './world';
+import {
+	PINE_CONTACT,
+	createPineMaterial,
+	createPines,
+	pineTint,
+} from './pines';
+import { Spring } from './spring';
+import {
+	APPEAR_AHEAD,
+	LANE_HALF_WIDTH,
+	slopeSurfaceHeight,
+	terrainHeight,
+} from './world';
 
 // How far behind me a tree goes before it's recycled.
 const recycleDistance = 25;
@@ -26,9 +39,16 @@ const recycleDistance = 25;
 export const TREE_WINDOW = APPEAR_AHEAD + recycleDistance;
 // Trees in the pool, recycled from behind me to ahead of me: about two for
 // every three metres of slope.
-const treeCount = Math.round((TREE_WINDOW + recycleDistance) * 0.67);
+export const TREE_COUNT = Math.round((TREE_WINDOW + recycleDistance) * 0.67);
 // How long a tree in the camera's way takes to fade out, in seconds.
 const fadeDuration = 0.3;
+// How far over a felled tree ends up, and how much of its fall it bounces
+// back up with, if it's falling faster than the slowest that does.
+const flat = Math.PI / 2 - 0.05;
+const bounce = 0.28;
+const slowestBounce = 2;
+// How long a tree rocks after something goes over near it, in seconds.
+const rockDuration = 2.5;
 
 export interface Tree<Occupant> {
 	// Where it stands, which way it leans and how big it is. Not drawn
@@ -49,6 +69,10 @@ export interface Tree<Occupant> {
 	angularVelocity: number;
 	velocity: Vector3;
 	hitRadius: number;
+	// How it rocks when something goes over near it, about `axis`, and how
+	// much longer it will.
+	rock: Spring;
+	rockingFor: number;
 }
 
 /**
@@ -73,11 +97,7 @@ type Ghost = Mesh<BufferGeometry, MeshLambertMaterial>;
 const createGhost = (): Ghost => {
 	const ghost = new Mesh(
 		undefined,
-		new MeshLambertMaterial({
-			vertexColors: true,
-			flatShading: true,
-			transparent: true,
-		}),
+		createPineMaterial({ transparent: true }),
 	);
 	// Placed straight from its tree's body.
 	ghost.matrixAutoUpdate = false;
@@ -114,7 +134,11 @@ export class Forest<Occupant> {
 	public readonly framing = withBudget(new Group(), 'trees');
 	public readonly trees: readonly Tree<Occupant>[];
 
-	public constructor(hooks: ForestHooks<Occupant>) {
+	/**
+	 * @param hooks - How it asks the game where trees can go.
+	 * @param mirror - -1 if the camera swings round the other side of me.
+	 */
+	public constructor(hooks: ForestHooks<Occupant>, mirror: Mirror = 1) {
 		this._hooks = hooks;
 		const pines = createPines();
 		this._geometries = pines.geometries;
@@ -125,7 +149,7 @@ export class Forest<Occupant> {
 			const batch = new InstancedMesh(
 				geometry,
 				this._materials[kind],
-				Math.ceil((treeCount - kind) / kinds),
+				Math.ceil((TREE_COUNT - kind) / kinds),
 			);
 			// Each tree its own tint, kept wherever it's replanted.
 			for (let slot = 0; slot < batch.count; slot++) {
@@ -141,7 +165,7 @@ export class Forest<Occupant> {
 			return batch;
 		});
 
-		this.trees = Array.from({ length: treeCount }, (_value, i) => {
+		this.trees = Array.from({ length: TREE_COUNT }, (_value, i) => {
 			const body = new Object3D();
 			body.matrixAutoUpdate = false;
 			return {
@@ -158,18 +182,23 @@ export class Forest<Occupant> {
 				angularVelocity: 0,
 				velocity: new Vector3(),
 				hitRadius: 1,
+				rock: new Spring(1.6, 0.14),
+				rockingFor: 0,
 			};
 		});
 
+		// Where each stands, and how big. Those on the right are out past where
+		// the camera swings round me (`ChaseCamera`), so it never goes through
+		// one.
 		const framing: [number, number, number][] = [
 			[-3.2, -1.5, 1.1],
 			[-5, 3, 1.3],
 			[-7.5, -4, 1.4],
-			[3.6, -2.5, 1.2],
-			[5.5, 2, 1],
-			[8, -6, 1.5],
+			[9.5, -4, 1.2],
+			[10, 2, 1],
+			[10, -10, 1.5],
 			[-11, 1, 1.2],
-			[11, 5, 1.3],
+			[12.5, 6, 1.3],
 			[-2, 12, 1.1],
 			[4, 16, 1],
 		];
@@ -185,7 +214,13 @@ export class Forest<Occupant> {
 			);
 			for (const [i, [x, z, scale]] of trees.entries()) {
 				const index = i * kinds + kind;
-				this._body.position.set(x, terrainHeight(x, z) - 0.1, z);
+				this._body.position.set(
+					x * mirror,
+					(z < 0
+						? slopeSurfaceHeight(x * mirror, z)
+						: terrainHeight(x * mirror, z)) - 0.1,
+					z,
+				);
 				this._body.rotation.set(0, index, 0);
 				this._body.scale.setScalar(scale);
 				this._body.updateMatrix();
@@ -232,6 +267,8 @@ export class Forest<Occupant> {
 		tree.angle = 0;
 		tree.angularVelocity = 0;
 		tree.velocity.set(0, 0, 0);
+		tree.rock.settle();
+		tree.rockingFor = 0;
 		tree.hitRadius = 1 + scale * 0.35;
 		tree.body.scale.setScalar(scale);
 		tree.body.position.set(x, terrainHeight(x, z) - 0.15, z);
@@ -274,6 +311,32 @@ export class Forest<Occupant> {
 		this._ghosts.delete(tree);
 		ghost.removeFromParent();
 		this._spareGhosts.push(ghost);
+	}
+
+	/**
+	 * Moves a rocking tree on.
+	 * @param tree - The tree.
+	 * @param dt - Seconds since the last step.
+	 */
+	private sway(tree: Tree<Occupant>, dt: number): void {
+		tree.rockingFor -= dt;
+		if (tree.rockingFor <= 0) {
+			tree.rock.settle();
+		} else {
+			tree.rock.update(dt);
+		}
+		this.tilt(tree, tree.rock.value);
+	}
+
+	/**
+	 * Tips a tree over about its axis.
+	 * @param tree - The tree.
+	 * @param angle - How far, in radians.
+	 */
+	private tilt(tree: Tree<Occupant>, angle: number): void {
+		this._q.setFromAxisAngle(tree.axis, angle);
+		this._q2.setFromAxisAngle(this._up, tree.yaw);
+		tree.body.quaternion.multiplyQuaternions(this._q, this._q2);
 	}
 
 	/**
@@ -361,6 +424,33 @@ export class Forest<Occupant> {
 	}
 
 	/**
+	 * Rocks the trees standing round something that's just gone over, the
+	 * nearest the most. One with a bear up it stays still, so the bear does.
+	 * @param from - Where it was, in the slope's space.
+	 * @param reach - How far off trees feel it.
+	 * @param strength - How hard it rocks the nearest.
+	 */
+	public rock(from: Vector3, reach: number, strength: number): void {
+		for (const tree of this.trees) {
+			const dx = tree.body.position.x - from.x;
+			const dz = tree.body.position.z - from.z;
+			const distance = Math.hypot(dx, dz);
+			if (
+				distance === 0 ||
+				distance > reach ||
+				tree.occupant ||
+				tree.state !== 'standing'
+			) {
+				continue;
+			}
+			// Over away from it.
+			tree.axis.set(dz / distance, 0, -dx / distance);
+			tree.rock.knock(strength * (1 - distance / reach));
+			tree.rockingFor = rockDuration;
+		}
+	}
+
+	/**
 	 * Moves the trees on: recycling ones I've passed, fading ones in the
 	 * camera's way, and toppling the ones I've hit.
 	 * @param dt - Seconds since the last step.
@@ -391,14 +481,21 @@ export class Forest<Occupant> {
 				}
 			}
 			if (tree.state !== 'falling') {
+				if (tree.rockingFor > 0) {
+					this.sway(tree, dt);
+				}
 				continue;
 			}
 			// Topple over while being flung down the slope.
-			tree.angle = Math.min(
-				Math.PI / 2 - 0.05,
-				tree.angle + tree.angularVelocity * dt,
-			);
 			tree.angularVelocity += 7 * dt;
+			tree.angle += tree.angularVelocity * dt;
+			if (tree.angle >= flat) {
+				tree.angle = flat;
+				tree.angularVelocity =
+					tree.angularVelocity > slowestBounce
+						? -tree.angularVelocity * bounce
+						: 0;
+			}
 			tree.velocity.y -= 22 * dt;
 			p.addScaledVector(tree.velocity, dt);
 			const ground = terrainHeight(p.x, p.z) - 0.15;
@@ -407,11 +504,24 @@ export class Forest<Occupant> {
 				tree.velocity.y = 0;
 				tree.velocity.multiplyScalar(Math.exp(-4 * dt));
 			}
-			this._q.setFromAxisAngle(tree.axis, tree.angle);
-			this._q2.setFromAxisAngle(this._up, tree.yaw);
-			tree.body.quaternion.multiplyQuaternions(this._q, this._q2);
+			this.tilt(tree, tree.angle);
 		}
 		this.draw();
+	}
+
+	/**
+	 * Darkens the ground at the foot of each tree still standing.
+	 * @param shadows - What darkens it.
+	 * @param from - How far down the slope to stop.
+	 */
+	public ground(shadows: ContactShadows, from: number): void {
+		for (const { body, opacity, state } of this.trees) {
+			const { x, z } = body.position;
+			// Those above the slope's top are off the ledge's edge, unseen.
+			if (state === 'standing' && z < 0 && z > from) {
+				shadows.add(x, z, PINE_CONTACT * body.scale.x * opacity);
+			}
+		}
 	}
 
 	public dispose(): void {

@@ -1,10 +1,11 @@
 import { createPortal } from '@react-three/fiber';
 import { type FC, useEffect, useMemo } from 'react';
-import { type Mesh, MeshLambertMaterial, type Vector3 } from 'three';
+import { type Mesh, MeshLambertMaterial, Vector3 } from 'three';
 
 import { withBudget } from '../draw-budget';
 import { disposeObject } from '../easter-eggs';
 import type { Game } from '../game';
+import { fadeSmoothly } from '../haze';
 import { SYSTEM_ORDER } from '../systems';
 import {
 	CHUNK_LENGTH,
@@ -12,6 +13,7 @@ import {
 	FOG_NEAR,
 	GROUND_CHUNKS,
 	GROUND_RECYCLE_DISTANCE,
+	SLOPE_ANGLE,
 	createGroundChunk,
 	createLedge,
 	shapeGroundChunk,
@@ -21,6 +23,10 @@ import { GameContext, StageContext, useGame, useSystem } from './game-context';
 import { OnSlope } from './on-slope';
 import { Surroundings } from './scenery';
 import { Trees } from './trees';
+
+// Where the sun (or moon) sits: low, ahead of me and off to one side, so
+// shadows stretch back towards the camera and everything's edged with light.
+const sunAhead = new Vector3(-24, 26, -32);
 
 interface GroundPieces {
 	// The flat ledge I start on.
@@ -36,10 +42,12 @@ interface GroundPieces {
 const Ground: FC = () => {
 	const game = useGame();
 	const ground = useMemo((): GroundPieces => {
-		const material = new MeshLambertMaterial({
-			vertexColors: true,
-			flatShading: true,
-		});
+		const material = fadeSmoothly(
+			new MeshLambertMaterial({
+				vertexColors: true,
+				flatShading: true,
+			}),
+		);
 		const ledge = withBudget(createLedge(material, 60), 'ground');
 		const chunks = Array.from({ length: GROUND_CHUNKS }, (_value, i) => {
 			const chunk = withBudget(createGroundChunk(material), 'ground');
@@ -115,11 +123,14 @@ export const GameWorld: FC<Props> = ({ game }) => {
 							far={FOG_FAR}
 							reach={30}
 							depth={120}
+							tilt={SLOPE_ANGLE}
+							sun={sunAhead}
 							focus={focus}
 							mirror={game.mirror}
 						/>
 						<Ground />
 						<Trees />
+						<OnSlope object={game.contactShadows} />
 						<OnSlope object={game.character} />
 						<OnSlope object={game.bears} />
 						<OnSlope object={game.easterEggs} />

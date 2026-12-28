@@ -16,6 +16,7 @@ import {
 } from 'three';
 
 import type { ContactShadows } from './contact-shadows';
+import type { Mirror } from './direction';
 import { withBudget } from './draw-budget';
 import {
 	PINE_CONTACT,
@@ -24,7 +25,12 @@ import {
 	pineTint,
 } from './pines';
 import { Spring } from './spring';
-import { APPEAR_AHEAD, LANE_HALF_WIDTH, terrainHeight } from './world';
+import {
+	APPEAR_AHEAD,
+	LANE_HALF_WIDTH,
+	slopeSurfaceHeight,
+	terrainHeight,
+} from './world';
 
 // How far behind me a tree goes before it's recycled.
 const recycleDistance = 25;
@@ -128,7 +134,11 @@ export class Forest<Occupant> {
 	public readonly framing = withBudget(new Group(), 'trees');
 	public readonly trees: readonly Tree<Occupant>[];
 
-	public constructor(hooks: ForestHooks<Occupant>) {
+	/**
+	 * @param hooks - How it asks the game where trees can go.
+	 * @param mirror - -1 if the camera swings round the other side of me.
+	 */
+	public constructor(hooks: ForestHooks<Occupant>, mirror: Mirror = 1) {
 		this._hooks = hooks;
 		const pines = createPines();
 		this._geometries = pines.geometries;
@@ -177,15 +187,18 @@ export class Forest<Occupant> {
 			};
 		});
 
+		// Where each stands, and how big. Those on the right are out past where
+		// the camera swings round me (`ChaseCamera`), so it never goes through
+		// one.
 		const framing: [number, number, number][] = [
 			[-3.2, -1.5, 1.1],
 			[-5, 3, 1.3],
 			[-7.5, -4, 1.4],
-			[3.6, -2.5, 1.2],
-			[5.5, 2, 1],
-			[8, -6, 1.5],
+			[9.5, -4, 1.2],
+			[10, 2, 1],
+			[10, -10, 1.5],
 			[-11, 1, 1.2],
-			[11, 5, 1.3],
+			[12.5, 6, 1.3],
 			[-2, 12, 1.1],
 			[4, 16, 1],
 		];
@@ -201,7 +214,13 @@ export class Forest<Occupant> {
 			);
 			for (const [i, [x, z, scale]] of trees.entries()) {
 				const index = i * kinds + kind;
-				this._body.position.set(x, terrainHeight(x, z) - 0.1, z);
+				this._body.position.set(
+					x * mirror,
+					(z < 0
+						? slopeSurfaceHeight(x * mirror, z)
+						: terrainHeight(x * mirror, z)) - 0.1,
+					z,
+				);
 				this._body.rotation.set(0, index, 0);
 				this._body.scale.setScalar(scale);
 				this._body.updateMatrix();

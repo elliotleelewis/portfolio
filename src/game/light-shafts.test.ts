@@ -5,8 +5,8 @@ import { type Atmosphere, readAtmosphere } from './atmosphere';
 import { LightShafts } from './light-shafts';
 
 const sun = new Vector3(20, 40, 15);
-const day: Atmosphere = readAtmosphere(() => 'oklch(80% 0.1 80)', 'day');
-const night: Atmosphere = readAtmosphere(() => 'oklch(80% 0.1 80)', 'night');
+const day = readAtmosphere(() => 'oklch(80% 0.1 80)', 'day');
+const night = readAtmosphere(() => 'oklch(80% 0.1 80)', 'night');
 
 /**
  * Where each light is, and how bright.

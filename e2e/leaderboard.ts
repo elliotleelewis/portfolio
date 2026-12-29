@@ -1,4 +1,4 @@
-import { type Page, type Route, expect } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 
 export interface Entry {
 	initials: string;
@@ -65,14 +65,14 @@ export const mockLeaderboard = async (
 ): Promise<Saved[]> => {
 	const saved: Saved[] = [];
 	const { entries = [], onSave, hasLease = true } = options;
-	await page.route('**/api/runs', (route: Route) =>
+	await page.route('**/api/runs', (route) =>
 		route.fulfill(
 			hasLease
 				? { json: { lease: LEASE } }
 				: { status: 503, json: { error: 'unavailable' } },
 		),
 	);
-	await page.route('**/api/scores', async (route: Route) => {
+	await page.route('**/api/scores', async (route) => {
 		const request = route.request();
 		if (request.method() === 'GET') {
 			await route.fulfill({

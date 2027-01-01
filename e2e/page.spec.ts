@@ -314,20 +314,18 @@ test('loads each font, in the styles each page uses', async ({ page }) => {
 		page.evaluate(async () => {
 			const { fonts } = document;
 			await fonts.ready;
-			return (
-				[...fonts]
-					// Astro names each family with a hash on the end, and adds
-					// fallbacks sized to match.
-					.filter(
-						({ family, status }) =>
-							status === 'loaded' && !family.includes('fallback'),
-					)
-					.map(
-						({ family, weight, style }) =>
-							`${family.replaceAll('"', '').replace(/-\w+$/, '')} ${weight} ${style}`,
-					)
-					.toSorted((a, b) => a.localeCompare(b))
-			);
+			// Astro names each family with a hash on the end, and adds
+			// fallbacks sized to match.
+			return [...fonts]
+				.filter(
+					({ family, status }) =>
+						status === 'loaded' && !family.includes('fallback'),
+				)
+				.map(
+					({ family, weight, style }) =>
+						`${family.replaceAll('"', '').replace(/-\w+$/, '')} ${weight} ${style}`,
+				)
+				.toSorted((a, b) => a.localeCompare(b));
 		});
 	await page.goto('/');
 	expect(await loaded()).toEqual([
